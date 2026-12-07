@@ -1,112 +1,169 @@
 <script setup lang="ts">
-import { h, ref } from 'vue'
+import type { VoiceConversation } from '@elevenlabs/client'
+import { computed, onBeforeUnmount, ref } from 'vue'
 
 const agentId = 'agent_9701m98ekw7weg5vre1xcwb11e0g'
-const loading = ref(false)
-const open = ref(false)
+const status = ref<'idle' | 'connecting' | 'connected' | 'ending'>('idle')
 const error = ref('')
-const Widget = () => h('elevenlabs-convai', { 'agent-id': agentId })
+const busy = computed(() => status.value === 'connecting' || status.value === 'ending')
+let session: VoiceConversation | null = null
+let disposed = false
 
 async function talk() {
-  if (loading.value) return
-  if (open.value) {
-    open.value = false
+  if (busy.value) return
+  error.value = ''
+  if (session) {
+    status.value = 'ending'
+    try {
+      await session.endSession()
+    } catch {
+      error.value = 'The call ended unexpectedly.'
+    } finally {
+      session = null
+      status.value = 'idle'
+    }
     return
   }
-  loading.value = true
-  error.value = ''
+
+  status.value = 'connecting'
+  let disconnected = false
   try {
-    if (!customElements.get('elevenlabs-convai')) {
-      await new Promise<void>((resolve, reject) => {
-        const script = document.createElement('script')
-        script.src = 'https://unpkg.com/@elevenlabs/convai-widget-embed@0.30.0'
-        script.onload = () => resolve()
-        script.onerror = () => {
-          script.remove()
-          reject(new Error('Voice widget failed to load'))
-        }
-        document.head.append(script)
-      })
+    const { VoiceConversation } = await import('@elevenlabs/client')
+    if (disposed) return
+    const started = await VoiceConversation.startSession({
+      agentId,
+      connectionType: 'webrtc',
+      onDisconnect: () => {
+        disconnected = true
+        session = null
+        if (!disposed && status.value === 'connected') status.value = 'idle'
+      },
+    })
+    if (disposed) {
+      await started.endSession()
+    } else if (disconnected) {
+      status.value = 'idle'
+    } else {
+      session = started
+      status.value = 'connected'
     }
-    if (!customElements.get('elevenlabs-convai')) throw new Error('Voice widget did not initialize')
-    open.value = true
-  } catch {
-    error.value = 'Flash’s voice is taking a catnap. Try again.'
-  } finally {
-    loading.value = false
+  } catch (cause) {
+    if (disposed) return
+    status.value = 'idle'
+    error.value = cause instanceof Error && cause.name === 'NotAllowedError'
+      ? 'Allow microphone access to speak to Flash.'
+      : 'Couldn’t connect to Flash. Try again.'
   }
 }
+
+onBeforeUnmount(() => {
+  disposed = true
+  if (status.value === 'connected') void session?.endSession().catch(() => {})
+})
 </script>
 
 <template>
   <div class="voice">
     <button
       type="button"
-      class="voice-chip"
-      :aria-expanded="open"
-      :aria-label="open ? 'Close Flash chat' : 'Talk to Flash'"
-      :aria-busy="loading"
-      :disabled="loading"
+      class="fixture"
+      :aria-busy="busy"
+      :disabled="busy"
       @click="talk"
     >
-      <span aria-hidden="true">{{ loading ? 'Calling…' : open ? 'Close' : 'Talk to Flash' }}</span>
+      <span class="hardware" aria-hidden="true">
+        <span class="fitting"></span>
+      </span>
+      <span class="plaque">
+        <span class="lamp" :class="{ lit: status === 'connected' }" aria-hidden="true"></span>
+        {{ status === 'connecting' ? 'Connecting…' : status === 'connected' ? 'End call' : status === 'ending' ? 'Ending…' : 'Speak here' }}
+      </span>
     </button>
     <p v-if="error" class="voice-error" role="status">{{ error }}</p>
-    <Widget v-if="open" />
   </div>
 </template>
 
 <style scoped>
-.voice-chip {
-  position: absolute;
-  z-index: 1;
-  left: 26%;
-  bottom: 15%;
-  translate: -50% 50%;
-  rotate: -14deg;
+.voice { flex: 0 0 auto; margin-bottom: .4rem; }
+.fixture {
+  --brass-edge: #ddb778;
+  position: relative;
+  flex: 0 0 auto;
+  width: clamp(4.4rem, 20vw, 7rem);
+  min-height: 3.4rem;
   display: grid;
-  place-items: center;
-  width: clamp(3.65rem, 14vw, 4.75rem);
-  aspect-ratio: 1;
-  padding: .45rem;
-  border: 2px solid #f1d6a2;
-  border-radius: 50%;
-  background: repeating-conic-gradient(#dbc192 0deg 12deg, #761e33 12deg 45deg);
-  box-shadow: 0 4px 0 #481023, 1px 9px 12px #05070dbb;
-  color: #fff2d6;
-  line-height: 1;
-  transition: rotate .2s ease-out, scale .2s ease-out;
+  justify-items: center;
+  gap: .28rem;
+  padding: .3rem .2rem;
+  border-radius: .4rem;
+  border: 1px solid transparent;
+  color: #ffedc7;
+  background: transparent;
+  line-height: 1.1;
 }
 
-.voice-chip span {
+.fixture:focus-visible {
+  outline: 2px solid #fff2cf;
+  outline-offset: 3px;
+}
+
+.fixture:hover .plaque { border-color: #ffe1a6; }
+
+.hardware {
+  position: relative;
   display: grid;
   place-items: center;
+  width: 95%;
+  height: clamp(2rem, 9vw, 3.1rem);
+}
+
+.hardware {
+  border: 2px solid #8c632d;
+  border-top-color: var(--brass-edge);
+  border-radius: .4rem;
+  background: linear-gradient(145deg, #e2bf83, #76501f 56%, #bb9252);
+  box-shadow: inset 0 0 0 2px #22180d, 0 .25rem .3rem #06070c;
+}
+
+.fitting {
+  width: 83%;
+  height: 62%;
+  border: 1px solid #d9b16e;
+  border-radius: .18rem;
+  background: radial-gradient(circle, #120d0a 35%, #ad8347 40% 52%, transparent 61%) 0 0 / 5px 5px, #322217;
+}
+
+.plaque {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .24rem;
   width: 100%;
-  height: 100%;
+  min-height: 1.65rem;
   padding: .2rem;
-  border: 1px dashed #d0ad75;
+  border: 1px solid #966d37;
+  border-radius: .17rem;
+  background: linear-gradient(#2f2017, #170f0b);
+  font-size: clamp(.65rem, 2.4vw, .85rem);
+  white-space: nowrap;
+}
+
+.lamp {
+  width: .35rem;
+  height: .35rem;
+  flex: 0 0 auto;
   border-radius: 50%;
-  background: radial-gradient(#85283e, #531324);
-  font-size: clamp(.63rem, 2.3vw, .79rem);
+  background: #886836;
+}
+.lamp.lit {
+  background: #ffda8a;
+  box-shadow: 0 0 .35rem .12rem #f1aa48;
 }
 
-.voice-chip:not(:disabled):hover,
-.voice-chip:focus-visible {
-  rotate: -3deg;
-  scale: 1.07;
-}
-
-.voice-chip:focus-visible {
-  outline: 2px solid white;
-  outline-offset: 4px;
-}
-
-.voice-error {
+ .voice-error {
+  max-width: 10rem;
+  margin: .25rem auto;
   color: var(--bad);
-  font-size: .875rem;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .voice-chip { transition: none; }
+  font-size: .85rem;
 }
 </style>
