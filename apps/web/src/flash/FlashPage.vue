@@ -5,6 +5,7 @@ import { postScore } from './api'
 import { getAuth } from './auth'
 import { FlashGame } from './game'
 import Leaderboard from './Leaderboard.vue'
+import FlashWordmark from './FlashWordmark.vue'
 import FlashVoice from './FlashVoice.vue'
 import flashPortrait from './flash-portrait.webp'
 import { clearAttempt, loadAttempt, saveAttempt, saveName, savedName } from './storage'
@@ -182,7 +183,7 @@ async function post() {
   <main class="shop-window">
     <a class="all-games" :href="home">← All games</a>
     <header>
-      <h1>Flash</h1>
+      <h1><FlashWordmark /></h1>
       <span class="cheetah" aria-hidden="true" @click="tapCheetah">🐆</span>
     </header>
 
