@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import ToyboxMark from './ToyboxMark.vue'
 import HeroOutfit from './HeroOutfit.vue'
 import MakerChoices from './MakerChoices.vue'
+import NumberStepper from './NumberStepper.vue'
 import NumberBlocks from './NumberBlocks.vue'
-import { heroes, loadDesign, makeQuestion, maths, objects, outfits, ranges, rewards, saveDesign, worlds } from './design'
+import { createQuestion, heroes, loadDesign, makeQuestion, maths, objects, outfits, questionLimits, ranges, rewards, saveDesign, startingIngredients, worlds } from './design'
 
 const home = import.meta.env.BASE_URL
 const d = ref(loadDesign())
@@ -21,6 +23,23 @@ const correct = ref(false)
 const feedback = ref('')
 const spoken = typeof window.speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined'
 const title = computed(() => d.value.name.trim() || `${heroes[d.value.hero].label}’s ${objects[d.value.object].label}`)
+const ingredients = computed(() => startingIngredients(d.value))
+const limits = computed(() => questionLimits(d.value.maths, d.value.range, ingredients.value.first))
+const firstLabels = { count: 'Blocks to count', spot: 'Blocks to spot', add: 'First group', subtract: 'Start with', make: 'Blocks already in', compare: 'Top row' }
+const secondLabels = { add: 'Add this many', subtract: 'Take away', compare: 'Bottom row' }
+const secondLabel = computed(() => d.value.maths === 'add' || d.value.maths === 'subtract' || d.value.maths === 'compare'
+  ? secondLabels[d.value.maths] : '')
+const previewKey = computed(() => `${d.value.maths}:${d.value.range}:${ingredients.value.first}:${ingredients.value.second}`)
+
+function setFirst(first: number) {
+  const { secondMaximum } = questionLimits(d.value.maths, d.value.range, first)
+  d.value.questions[d.value.maths] = { first, second: Math.min(ingredients.value.second, secondMaximum) }
+}
+
+function setSecond(second: number) {
+  d.value.questions[d.value.maths] = { first: ingredients.value.first, second }
+}
+
 const comparisonLabels = ['Top', 'Same', 'Bottom']
 const answerLabel = (value: number) => d.value.maths === 'compare' ? comparisonLabels[value] : value
 const questionText = computed(() => {
@@ -55,7 +74,9 @@ function nextStep(delta: number) {
 }
 
 function resetQuestion(previous?: string) {
-  question.value = makeQuestion(d.value.maths, d.value.range, previous)
+  question.value = previous
+    ? makeQuestion(d.value.maths, d.value.range, previous)
+    : createQuestion(d.value.maths, d.value.range, ingredients.value)
   wrong.value = []
   correct.value = false
   feedback.value = ''
@@ -102,8 +123,7 @@ onBeforeUnmount(() => { if (spoken) window.speechSynthesis.cancel() })
   <main class="maker">
     <a class="back-to-games" :href="home">← All maths games</a>
     <header class="mast">
-      <span aria-hidden="true">✦</span>
-      <h1>Maths game maker</h1>
+      <h1><ToyboxMark /> Maths Toybox</h1>
     </header>
 
     <div v-if="mode === 'make'" class="workbench">
@@ -122,7 +142,12 @@ onBeforeUnmount(() => { if (spoken) window.speechSynthesis.cancel() })
         <template v-else-if="step === 1">
           <MakerChoices v-model="d.object" title="What will we count?" :choices="objects" />
           <MakerChoices v-model="d.maths" title="What kind of maths?" :choices="maths" />
-          <MakerChoices v-if="d.maths !== 'spot'" v-model="d.range" title="How big are the numbers?" :choices="ranges" />
+          <MakerChoices v-if="d.maths !== 'spot'" v-model="d.range" :title="d.maths === 'make' ? 'How big is the frame?' : 'How big are the numbers?'" :choices="ranges" />
+          <fieldset class="question-maker">
+            <legend>Make the first question</legend>
+            <NumberStepper :label="firstLabels[d.maths]" :value="ingredients.first" :min="limits.minimum" :max="limits.maximum" @change="setFirst" />
+            <NumberStepper v-if="secondLabel" :label="secondLabel" :value="ingredients.second" :min="0" :max="limits.secondMaximum" @change="setSecond" />
+          </fieldset>
         </template>
         <template v-else>
           <MakerChoices v-model="d.reward" title="What happens when you get it right?" :choices="rewards" />
@@ -141,7 +166,16 @@ onBeforeUnmount(() => { if (spoken) window.speechSynthesis.cancel() })
         <div class="world" aria-hidden="true">{{ worlds[d.world].icon }}</div>
         <HeroOutfit class="hero" :world="d.world" :hero="d.hero" />
         <p class="outfit">{{ outfits[d.world][d.hero] }}</p>
-        <div class="things" aria-hidden="true"><span v-for="block in 3" :key="block">{{ objects[d.object].icon }}</span></div>
+        <NumberBlocks
+          v-if="step === 1"
+          :key="previewKey"
+          :kind="d.maths"
+          :first="ingredients.first"
+          :second="ingredients.second"
+          :range="d.range"
+          :icon="objects[d.object].icon"
+        />
+        <div v-else class="things" aria-hidden="true"><span v-for="block in 3" :key="block">{{ objects[d.object].icon }}</span></div>
         <p class="combination">{{ worlds[d.world].label }} · {{ maths[d.maths].label }}</p>
       </aside>
     </div>

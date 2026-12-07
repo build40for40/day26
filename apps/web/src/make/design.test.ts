@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { makeQuestion, maths } from './design'
+import { createQuestion, makeQuestion, maths, startingIngredients, type Design } from './design'
 
 describe('maths maker questions', () => {
   it('keeps each activity within the chosen range and offers the correct answer', () => {
@@ -27,4 +27,17 @@ describe('maths maker questions', () => {
       random.mockRestore()
     }
   })
+})
+
+it('uses a child’s first question and keeps the ingredients in range', () => {
+  const design: Design = {
+    world: 'jungle', hero: 'frog', object: 'apples', maths: 'add',
+    name: '', range: 5, reward: 'party', questions: { add: { first: 3, second: 2 }, make: { first: 7, second: 0 } },
+  }
+  const question = createQuestion('add', 5, startingIngredients(design))
+  expect(question).toMatchObject({ first: 3, second: 2, answer: 5 })
+  const frame = { ...design, maths: 'make' as const, range: 10 as const }
+  expect(createQuestion('make', 10, startingIngredients(frame))).toMatchObject({ first: 7, answer: 3 })
+  expect(startingIngredients({ ...frame, range: 5 }).first).toBe(5)
+  expect(createQuestion('add', 5, { first: 0, second: 0 }).choices).toContain(0)
 })

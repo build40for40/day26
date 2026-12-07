@@ -37,12 +37,18 @@ export const rewards = {
   rocket: { icon: '🚀', label: 'Rocket!' },
 }
 
+export interface Ingredients {
+  first: number
+  second: number
+}
+
 export interface Design {
   world: keyof typeof worlds
   hero: keyof typeof heroes
   object: keyof typeof objects
   maths: keyof typeof maths
   range: NumberRange
+  questions: Partial<Record<keyof typeof maths, Ingredients>>
   reward: keyof typeof rewards
   name: string
 }
@@ -54,7 +60,7 @@ export const outfits: Record<Design['world'], Record<Design['hero'], string>> = 
 }
 
 const defaultDesign: Design = {
-  world: 'space', hero: 'robot', object: 'stars', maths: 'count', range: 5, reward: 'party', name: '',
+  world: 'space', hero: 'robot', object: 'stars', maths: 'count', range: 5, questions: {}, reward: 'party', name: '',
 }
 const storageKey = 'day26:maths-maker'
 
@@ -65,12 +71,12 @@ export function loadDesign(): Design {
     if (saved && Object.hasOwn(worlds, saved.world) && Object.hasOwn(heroes, hero)
       && Object.hasOwn(objects, saved.object) && Object.hasOwn(maths, saved.maths)
       && Object.hasOwn(rewards, saved.reward) && typeof saved.name === 'string') {
-      return { world: saved.world, hero, object: saved.object, maths: saved.maths, range: saved.range === 10 ? 10 : 5, reward: saved.reward, name: saved.name.slice(0, 30) }
+      return { world: saved.world, hero, object: saved.object, maths: saved.maths, range: saved.range === 10 ? 10 : 5, questions: saved.questions && typeof saved.questions === 'object' ? saved.questions : {}, reward: saved.reward, name: saved.name.slice(0, 30) }
     }
   } catch {
     // The maker can still run when browser storage is unavailable.
   }
-  return { ...defaultDesign }
+  return { ...defaultDesign, questions: {} }
 }
 
 export function saveDesign(design: Design) {
@@ -79,6 +85,27 @@ export function saveDesign(design: Design) {
   } catch {
     // The current design stays in memory.
   }
+}
+
+export function questionLimits(mode: Design['maths'], range: NumberRange, first: number) {
+  return {
+    minimum: mode === 'count' || mode === 'spot' ? 1 : 0,
+    maximum: mode === 'spot' ? 5 : range,
+    secondMaximum: mode === 'add' ? range - first
+      : mode === 'subtract' ? first
+      : mode === 'compare' ? range
+      : 0,
+  }
+}
+
+export function startingIngredients(design: Design): Ingredients {
+  const saved = design.questions[design.maths]
+  const limits = questionLimits(design.maths, design.range, 0)
+  const fallback = design.maths === 'add' ? 2 : 3
+  const first = Math.max(limits.minimum, Math.min(limits.maximum, Number.isInteger(saved?.first) ? saved!.first : fallback))
+  const { secondMaximum } = questionLimits(design.maths, design.range, first)
+  const second = Math.max(0, Math.min(secondMaximum, Number.isInteger(saved?.second) ? saved!.second : 1))
+  return { first, second }
 }
 
 export function makeQuestion(mode: Design['maths'], range: NumberRange, previous?: string) {
@@ -100,7 +127,12 @@ export function makeQuestion(mode: Design['maths'], range: NumberRange, previous
   }
 
   const varied = candidates.filter((choice) => choice.key !== previous)
-  const { first, second, key } = varied[Math.floor(Math.random() * varied.length)]!
+  return createQuestion(mode, range, varied[Math.floor(Math.random() * varied.length)]!)
+}
+
+export function createQuestion(mode: Design['maths'], range: NumberRange, { first, second }: Ingredients) {
+  const key = `${first}:${second}`
+  const limit = mode === 'spot' ? 5 : range
   const answer = mode === 'compare' ? Math.sign(second - first) + 1
     : mode === 'make' ? limit - first
     : mode === 'subtract' ? first - second
@@ -108,7 +140,7 @@ export function makeQuestion(mode: Design['maths'], range: NumberRange, previous
 
   if (mode === 'compare') return { first, second, answer, choices: [0, 1, 2], key }
 
-  const minimum = mode === 'subtract' || mode === 'make' ? 0 : 1
+  const minimum = mode === 'subtract' || mode === 'make' || answer === 0 ? 0 : 1
   const start = Math.max(minimum, Math.min(answer - 1, limit - 2))
   const choices = [start, start + 1, start + 2]
   for (let index = choices.length - 1; index > 0; index--) {

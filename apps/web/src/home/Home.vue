@@ -4,6 +4,7 @@ import PixelFriend from '../anal-friends/PixelFriend.vue'
 import FlashWordmark from '../flash/FlashWordmark.vue'
 import flashPortrait from '../flash/flash-portrait.webp'
 import pondFrog from './pond-frog.webp'
+import ToyboxMark from '../make/ToyboxMark.vue'
 import pubBackground from '../pub/art/pub-background.png'
 
 const base = import.meta.env.BASE_URL
@@ -70,8 +71,8 @@ const tableGuests = CAST.slice(0, 3)
 
     <section class="maker-link" aria-labelledby="maker-title">
       <div>
-        <h2 id="maker-title">Make your own maths game</h2>
-        <p>Pick the world, the hero and the maths. Then play what you made.</p>
+        <h2 id="maker-title"><ToyboxMark /> Maths Toybox</h2>
+        <p>Make your own maths game. Pick the hero, build a question, then play.</p>
       </div>
       <a :href="`${base}make/`">Make a game <span aria-hidden="true">↗</span></a>
     </section>
@@ -215,7 +216,7 @@ h1 {
   background: #eee6f6;
   color: #2f2240;
 }
-.maker-link h2 { margin: 0; font: 400 1.4rem Georgia, serif; }
+.maker-link h2 { display: flex; align-items: center; gap: .35em; margin: 0; font-size: 1.45rem; font-weight: 800; letter-spacing: -.04em; }
 .maker-link p { margin: .2rem 0; }
 .maker-link a {
   display: inline-block;
