@@ -8,7 +8,7 @@ Day 26, Rusty mental maths. A web app on phones, with three MVP games. Answers m
 - The home screen and anything shared (the scoring, number helpers, the look) are packages the games import.
 - Follows the monorepo rule in `../AGENTS.md`: a pnpm workspace, one root lockfile, the pnpm version pinned in the root `package.json`.
 - **Static only:** the games are static files served at `build40for40.com/day26/` through a Cloudflare Worker with static assets and no Worker code. Add Worker code only if a game needs an API (a shared leaderboard, or Claude).
-- **Open:** one site with a page per game, or a separate route per game.
+- **One site, a page per game:** the home screen at `build40for40.com/day26/` links to a page for each game, all in the same build.
 
 ## Shared
 
