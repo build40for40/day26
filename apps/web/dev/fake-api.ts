@@ -1,0 +1,46 @@
+import type { Plugin } from 'vite'
+
+// The config is loaded by Node itself, so this file can't import the TypeScript source of @day26/shared.
+const londonDate = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date())
+
+/** `pnpm fake`: answers the leaderboard API from memory, so the page clicks through with no Worker or database. */
+export function fakeApi(): Plugin {
+  const scores: { date: string; playerId: string; name: string; holdMs: number }[] = [
+    { date: londonDate(), playerId: 'fake-0001', name: 'Priya', holdMs: 14200 },
+    { date: londonDate(), playerId: 'fake-0002', name: 'Ben', holdMs: 18900 },
+  ]
+  return {
+    name: 'day26-fake-api',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use('/day26/api', (req, res) => {
+        const send = (status: number, body: unknown) => {
+          res.statusCode = status
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify(body))
+        }
+        const url = new URL(req.url ?? '/', 'http://localhost')
+        if (req.method === 'GET' && url.pathname === '/leaderboard') {
+          const date = url.searchParams.get('date') ?? londonDate()
+          const rows = scores.filter((s) => s.date === date).sort((a, b) => a.holdMs - b.holdMs)
+          return send(200, { date, scores: rows.map(({ name, holdMs }) => ({ name, holdMs })) })
+        }
+        if (req.method === 'POST' && url.pathname === '/scores') {
+          let raw = ''
+          req.on('data', (chunk) => (raw += chunk))
+          req.on('end', () => {
+            const score = JSON.parse(raw || 'null') as (typeof scores)[number] | null
+            if (!score?.name || !Number.isInteger(score.holdMs)) return send(400, { error: 'That score could not be read.' })
+            if (scores.some((s) => s.date === londonDate() && s.playerId === score.playerId)) {
+              return send(409, { error: 'You already have a score for today.' })
+            }
+            scores.push({ ...score, date: londonDate() })
+            send(201, { ok: true })
+          })
+          return
+        }
+        send(404, { error: 'Not found' })
+      })
+    },
+  }
+}

@@ -1,7 +1,18 @@
+# Dependencies and build output
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Environment and Cloudflare
 .env*
 !.env.example
 .dev.vars*
 !.dev.vars.example
 .wrangler/
-node_modules/
-dist/
+
+# Editors and OS
+.DS_Store
+.idea
+.vscode/*
+!.vscode/extensions.json
