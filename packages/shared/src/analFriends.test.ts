@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CAST, gamePoints, generateGame, lineTotal, parseMoney, shareText, ROUNDS_PER_GAME, VENUES, type VenueId } from './analFriends'
+import { archiveDates, BONUS_GAMES, CAST, gameLabel, gamePoints, generateGame, isArchiveDate, LAUNCH_DATE, lineTotal, parseMoney, shareText, ROUNDS_PER_GAME, VENUES, type VenueId } from './analFriends'
 
 const dates = Array.from({ length: 400 }, (_, i) => new Date(Date.UTC(2026, 11, 7 + i)).toISOString().slice(0, 10))
 const games = dates.map((d) => generateGame(d))
@@ -117,5 +117,40 @@ describe('the regulars', () => {
 describe('places', () => {
   it('never sends you to the same place twice in a day', () => {
     for (const g of games) expect(new Set(g.rounds.map((r) => r.place)).size).toBe(g.rounds.length)
+  })
+})
+
+describe('archive', () => {
+  it('has the 100 bonus games plus every earlier day, newest first', () => {
+    const onLaunch = archiveDates(LAUNCH_DATE)
+    expect(onLaunch).toHaveLength(BONUS_GAMES)
+    expect(onLaunch[0]).toBe('2026-12-06')
+    const later = archiveDates('2026-12-10')
+    expect(later).toHaveLength(BONUS_GAMES + 3)
+    expect(later[0]).toBe('2026-12-09')
+    expect(later.at(-1)).toBe(onLaunch.at(-1))
+  })
+
+  it('never sells today, the future or nonsense', () => {
+    const today = '2026-12-10'
+    expect(isArchiveDate('2026-12-09', today)).toBe(true)
+    expect(isArchiveDate(archiveDates(today).at(-1), today)).toBe(true)
+    expect(isArchiveDate(today, today)).toBe(false)
+    expect(isArchiveDate('2026-12-11', today)).toBe(false)
+    expect(isArchiveDate('2020-01-01', today)).toBe(false)
+    expect(isArchiveDate('2026-11-31', today)).toBe(false)
+    expect(isArchiveDate(20261209, today)).toBe(false)
+  })
+
+  it('labels bonus games without negative numbers', () => {
+    expect(gameLabel(generateGame(LAUNCH_DATE).number)).toBe('#1')
+    expect(gameLabel(generateGame('2026-12-06').number)).toBe('Bonus 1')
+    expect(gameLabel(generateGame(archiveDates(LAUNCH_DATE).at(-1)!).number)).toBe('Bonus 100')
+  })
+
+  it('makes a fair game for every bonus day', () => {
+    for (const date of archiveDates(LAUNCH_DATE)) {
+      for (const r of generateGame(date).rounds) expect(Number.isInteger(r.answer)).toBe(true)
+    }
   })
 })

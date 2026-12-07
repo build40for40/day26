@@ -3,6 +3,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } 
 import {
   billsRight,
   formatMoney,
+  gameLabel,
+  isArchiveDate,
   gamePoints,
   generateGame,
   londonDate,
@@ -14,17 +16,21 @@ import {
   ROUNDS_PER_GAME,
   VENUES,
 } from '@day26/shared'
+import AnalFriendsArchive from './AnalFriendsArchive.vue'
 import AnalFriendsLeaderboard from './AnalFriendsLeaderboard.vue'
 import BillReceipt from './BillReceipt.vue'
 import PixelFriend from './PixelFriend.vue'
 import ReactingFriend, { type Reaction } from './ReactingFriend.vue'
 import type { Mood } from './sprite'
+import { analFriendsReturnState, getAuth } from '../flash/auth'
 import {
+  addUnlocks,
   currentStreak,
   dayTimer,
   loadDay,
   loadStats,
   loadTimerChoice,
+  loadUnlocks,
   loadVariant,
   recordResult,
   resetForTesting,
@@ -33,10 +39,14 @@ import {
   type DayState,
 } from './storage'
 
-// In dev, ?date=2027-01-15 plays another day's game.
-const devDate = import.meta.env.DEV ? new URLSearchParams(location.search).get('date') : null
-const date = devDate && /^\d{4}-\d{2}-\d{2}$/.test(devDate) ? devDate : londonDate()
-const variant = loadVariant(date)
+// ?play=2026-12-01 plays an archive game (£1 each, unlocked below). In dev, ?date=2027-01-15 plays any day's game.
+const params = new URLSearchParams(location.search)
+const today = londonDate()
+const playDate = params.get('play')
+const archive = isArchiveDate(playDate, today) ? playDate : null
+const devDate = import.meta.env.DEV ? params.get('date') : null
+const date = archive ?? (devDate && /^\d{4}-\d{2}-\d{2}$/.test(devDate) ? devDate : today)
+const variant = archive ? '' : loadVariant(date)
 const game = generateGame(date, variant)
 const money = (x: number) => formatMoney(x)
 const home = import.meta.env.BASE_URL
@@ -46,7 +56,42 @@ const save = () => saveDay(date, state)
 const stats = ref(loadStats())
 const streak = computed(() => currentStreak(stats.value, date))
 
+// An archive game stays locked until it's paid for. Back from Stripe, ?paid= is checked with the Worker first.
+const paidSession = archive ? params.get('paid') : null
+const locked = ref(!!archive && !loadUnlocks().includes(archive) && !loadDay(archive))
+const unlockError = ref('')
+const unlockSignIn = ref(false)
+async function confirmPayment() {
+  if (!paidSession) return
+  unlockError.value = ''
+  unlockSignIn.value = false
+  try {
+    const auth = await getAuth()
+    if (!auth.getUser()) {
+      unlockSignIn.value = true
+      return
+    }
+    const res = await fetch(`${home}api/anal-friends/archive/unlocks`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await auth.getAccessToken()}` },
+      body: JSON.stringify({ sessionId: paidSession }),
+    })
+    const body = (await res.json().catch(() => null)) as { date?: string; dates?: string[]; error?: string } | null
+    if (!res.ok || body?.date !== archive) throw new Error(body?.error ?? 'Couldn’t check that payment. Try again.')
+    addUnlocks(body.dates ?? [archive])
+    locked.value = false
+    history.replaceState(null, '', `${location.pathname}?play=${archive}`)
+  } catch (e) {
+    unlockError.value = e instanceof Error ? e.message : 'Couldn’t check that payment. Try again.'
+  }
+}
+const signInToUnlock = async () => (await getAuth()).signIn({ state: analFriendsReturnState })
+onMounted(() => {
+  if (locked.value) void confirmPayment()
+})
+
 const phase = computed(() => {
+  if (locked.value) return 'locked'
   if (state.reviewing) return 'review'
   if (state.results.length >= ROUNDS_PER_GAME) return 'done'
   return state.roundStartedAt ? 'play' : 'intro'
@@ -134,7 +179,8 @@ function finish(answer: number | null) {
   state.results.push({ answer, seconds: timed.value ? Math.min(timer.value, seconds) : seconds })
   state.roundStartedAt = undefined
   state.reviewing = true
-  if (state.results.length === ROUNDS_PER_GAME) stats.value = recordResult(date, score.value === ROUNDS_PER_GAME)
+  // Archive games don't touch the streak: that's for playing every day.
+  if (state.results.length === ROUNDS_PER_GAME && !archive) stats.value = recordResult(date, score.value === ROUNDS_PER_GAME)
   save()
   input.value?.blur()
   window.scrollTo({ top: 0 })
@@ -215,11 +261,12 @@ const untilNext = computed(() => {
   <div class="af">
     <header class="top">
       <div class="bar">
-        <a class="back" :href="home">← Rusty mental maths</a>
+        <a v-if="archive" class="back" :href="`${home}anal-friends/`">← Today’s bills</a>
+        <a v-else class="back" :href="home">← Rusty mental maths</a>
         <span v-if="streak" class="streak">🔥 {{ streak }}</span>
       </div>
       <h1 v-if="phase === 'intro' || phase === 'done'">Anal<br />Friends</h1>
-      <p class="sub">#{{ game.number }} · {{ londonDateLabel(date) }} · London</p>
+      <p class="sub">{{ gameLabel(game.number) }} · <template v-if="archive">From the archive</template><template v-else>{{ londonDateLabel(date) }} · London</template></p>
       <ol class="pips" aria-label="Progress">
         <li
           v-for="(r, i) in game.rounds"
@@ -231,8 +278,27 @@ const untilNext = computed(() => {
       </ol>
     </header>
 
+    <!-- An archive game nobody's paid for yet on this device. -->
+    <section v-if="phase === 'locked'" class="intro">
+      <div class="card">
+        <template v-if="paidSession">
+          <h2>Thanks for the quid!</h2>
+          <p v-if="unlockSignIn">Sign in with the account you paid with to open the bills.</p>
+          <p v-else-if="!unlockError">Checking your payment with Stripe…</p>
+          <p v-if="unlockError" class="err" role="alert">{{ unlockError }}</p>
+          <button v-if="unlockSignIn" class="go" type="button" @click="signInToUnlock">Sign in</button>
+          <button v-else-if="unlockError" class="go" type="button" @click="confirmPayment">Try again</button>
+        </template>
+        <template v-else>
+          <h2>This one’s in the archive</h2>
+          <p>Old bills are £1 a game. Finish today’s five and you can buy any of them from the score screen.</p>
+          <a class="go" :href="`${home}anal-friends/`">Today’s bills</a>
+        </template>
+      </div>
+    </section>
+
     <!-- Before the first bill. -->
-    <section v-if="phase === 'intro'" class="intro">
+    <section v-else-if="phase === 'intro'" class="intro">
       <div class="card">
         <h2>Five bills. One answer each.</h2>
         <ul>
@@ -259,7 +325,7 @@ const untilNext = computed(() => {
         </div>
         <p class="timer-blurb">{{ timerBlurb }}</p>
       </fieldset>
-      <p class="tonight">Today: <span v-for="(r, i) in game.rounds" :key="i">{{ VENUES[r.venue].emoji }} {{ VENUES[r.venue].name }}<template v-if="i < game.rounds.length - 1">, </template></span></p>
+      <p class="tonight">{{ archive ? 'The bills:' : 'Today:' }} <span v-for="(r, i) in game.rounds" :key="i">{{ VENUES[r.venue].emoji }} {{ VENUES[r.venue].name }}<template v-if="i < game.rounds.length - 1">, </template></span></p>
       <button class="go" type="button" @click="startRound">
         {{ state.results.length ? `Next bill (${state.results.length + 1}/${ROUNDS_PER_GAME})` : 'Start' }}
       </button>
@@ -349,10 +415,11 @@ const untilNext = computed(() => {
           <div><dt>Streak</dt><dd>{{ streak }}</dd></div>
           <div><dt>Best</dt><dd>{{ stats.best }}</dd></div>
         </dl>
-        <p class="next">New bills in {{ untilNext }} (midnight UK time).</p>
+        <p class="next">{{ archive ? 'Archive games don’t count towards your streak.' : '' }} New bills in {{ untilNext }} (midnight UK time).</p>
         <button class="secret" type="button" tabindex="-1" aria-hidden="true" @click="secretTap"></button>
       </div>
       <AnalFriendsLeaderboard
+        v-if="!archive"
         :date="date"
         :timer="timer"
         :results="state.results"
@@ -360,6 +427,7 @@ const untilNext = computed(() => {
         :test-game="!!variant"
         @posted="markPosted"
       />
+      <AnalFriendsArchive :today="today" :current="date" />
     </section>
   </div>
 </template>
@@ -625,6 +693,12 @@ p {
   font-size: 13px;
   box-shadow: 4px 4px 0 var(--line);
   cursor: pointer;
+}
+a.go {
+  display: grid;
+  place-items: center;
+  text-decoration: none;
+  text-align: center;
 }
 .go:active,
 .settle:active {

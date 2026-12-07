@@ -65,7 +65,7 @@ Tests sit next to their code as `*.test.ts`. Every package has `check` (type-che
 
 - Every PR and every push to `main` runs the `check` job: `pnpm check`, `pnpm build`, then a PR preview link commented on the PR. The preview is a separate Worker version, so it shares the production database.
 - A push to `main` also runs `deploy` after `check`: it applies the D1 migrations first, then deploys the Worker.
-- Secrets: none of our own. The Worker only needs the `CLOUDFLARE_API_TOKEN` org secret. WorkOS client ids are public and live in `packages/shared/src/workos.ts`.
+- Secrets: the Worker needs the `CLOUDFLARE_API_TOKEN` org secret to deploy, and the `STRIPE_SECRET_KEY` Worker secret to sell archive games (set with `pnpm wrangler secret put STRIPE_SECRET_KEY` in `workers/api`). WorkOS client ids are public and live in `packages/shared/src/workos.ts`.
 - Changes reach `main` through PRs once CI is required on it.
 
 ## Sign-in
@@ -98,6 +98,7 @@ Playing and reading the leaderboard need no account. Posting a score does, the s
 - The generator rerolls until the answer is a whole number of pennies. Tests check it across 400 days.
 - One go a day per device, with answers, times and a streak of days played in localStorage. The day's game is under a `v6` key and the stats under `v3`, so streaks survived the changes. In dev, `?date=YYYY-MM-DD` plays another day.
 - A daily leaderboard sits under the score card. Anyone can read it, and posting needs sign-in. Most points wins, then quicker total time. Sign-in goes through Flash's callback with `state` set to `analFriendsReturnState`, and `flash/main.ts` sends you back, so no new WorkOS redirect address is needed. The Worker rebuilds the day's game and marks the answers itself, keeps the first post per account (`anal_friends_scores`, migration 0004), and refuses other days, timers not in `TIMERS`, times over the timer and answered bills under a second. Test-reset games and `?date` games can't be posted.
+- The archive: one game a day is free, and every earlier day plus 100 bonus games from before launch (`archiveDates`, labelled Bonus 1 to 100 with `gameLabel`) are £1 each. The score screen lists them, and `?play=YYYY-MM-DD` plays one. Buying needs sign-in, so a game follows the account: the Worker opens a Stripe Checkout Session tagged `metadata.app = day26` (so the site's webhook ignores it), and on the way back with `?paid=<session id>` it reads the session from Stripe itself before saving the unlock to `anal_friends_unlocks` (migration 0005). No webhook. Until the `STRIPE_SECRET_KEY` Worker secret is set, buying answers 503. Archive games skip the streak and the leaderboard. The games are generated in the browser, so the lock is honour system for anyone who reads the code.
 - For testing, five quick taps on an invisible spot at the bottom left of the receipt (under the total), or anywhere along the bottom of the score card (over the "New bills in" line), forget today's go and serve a different game on that device. It's live on purpose, and it leaves the stats alone.
 - The story is a paper-coloured note, a rule per line with a marker and friends' names highlighted. As a dark card it read like decoration, and Samira missed the second rule.
 

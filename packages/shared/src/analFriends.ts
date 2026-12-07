@@ -157,6 +157,28 @@ export function previousDate(date: string): string {
   return new Date(Date.parse(`${date}T00:00:00Z`) - 864e5).toISOString().slice(0, 10)
 }
 
+/** Bonus games from before launch, so the archive has plenty in it from day one. */
+export const BONUS_GAMES = 100
+/** What unlocking one archive game costs, in pence. */
+export const ARCHIVE_PRICE_PENCE = 100
+
+const shiftDate = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * 864e5).toISOString().slice(0, 10)
+const ARCHIVE_START = shiftDate(LAUNCH_DATE, -BONUS_GAMES)
+
+/** Every game you can buy on `today`: every earlier day back to the first bonus game, newest first. */
+export function archiveDates(today: string): string[] {
+  const dates: string[] = []
+  for (let d = previousDate(today); d >= ARCHIVE_START; d = previousDate(d)) dates.push(d)
+  return dates
+}
+
+/** A past day's game that's in the archive. Today's game is always free, so it never is. */
+export const isArchiveDate = (date: unknown, today: string): date is string =>
+  typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) && date >= ARCHIVE_START && date < today && shiftDate(date, 0) === date
+
+/** "#3" for a real day, "Bonus 12" for the games from before launch (Bonus 1 is the day before). */
+export const gameLabel = (number: number) => (number >= 1 ? `#${number}` : `Bonus ${1 - number}`)
+
 export function formatMoney(amount: number, money: Money = GBP, withSymbol = true): string {
   const f = new Intl.NumberFormat('en-GB', { minimumFractionDigits: money.minor, maximumFractionDigits: money.minor })
   return (amount < 0 ? '−' : '') + (withSymbol ? money.symbol : '') + f.format(Math.abs(amount) / 10 ** money.minor)
@@ -460,7 +482,7 @@ export function shareText(game: DailyGame, results: readonly RoundResult[], time
   const secs = Math.round(sum(results.map((x) => x.seconds)))
   const time = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`
   const row = game.rounds.map((rd, i) => `${VENUES[rd.venue].emoji}${results[i]?.answer === rd.answer ? '😊' : '😢'}`).join(' ')
-  return `Anal Friends #${game.number} · ${right}/${game.rounds.length} · ${gamePoints(game, results, timerSeconds)} pts · ${timerSeconds ? `⏱${timerSeconds}s · ` : ''}${time}\n${row}`
+  return `Anal Friends ${gameLabel(game.number)} · ${right}/${game.rounds.length} · ${gamePoints(game, results, timerSeconds)} pts · ${timerSeconds ? `⏱${timerSeconds}s · ` : ''}${time}\n${row}`
 }
 
 /** What the score screen posts to the leaderboard. The Worker works out the score itself from these. */

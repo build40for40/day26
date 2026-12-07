@@ -1,11 +1,14 @@
-import { londonDate, parseAnalFriendsScore, parsePubScore, parseScore, workosClientId } from '@day26/shared'
+import { ARCHIVE_PRICE_PENCE, gameLabel, generateGame, isArchiveDate, londonDate, parseAnalFriendsScore, parsePubScore, parseScore, workosClientId } from '@day26/shared'
 import type { JWTVerifyGetKey } from 'jose'
 import { authenticate, workosIssuer, workosKeys } from './auth'
+import { stripeClient } from './stripe'
 
 export interface Env {
   DB: D1Database
   /** Set in .dev.vars, because wrangler dev shows the Worker the production hostname. */
   WORKOS_CLIENT_ID?: string
+  /** Sells Anal Friends archive games. Until it's set, buying answers 503 and everything else still works. */
+  STRIPE_SECRET_KEY?: string
 }
 
 const API = '/day26/api'
@@ -14,8 +17,13 @@ const TOP = 50
 
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } })
 
-/** `keysFor` is swapped in tests, so they can sign their own tokens. */
-export function createWorker(keysFor: (clientId: string) => JWTVerifyGetKey = workosKeys) {
+/** Tags our Checkout Sessions, so the site's Stripe webhook leaves them alone. */
+const APP = 'day26'
+const ARCHIVE = 'anal-friends-archive'
+const SESSION_ID = /^cs_[A-Za-z0-9_]{1,250}$/
+
+/** `keysFor` and `fetcher` are swapped in tests, so they can sign their own tokens and play Stripe. */
+export function createWorker(keysFor: (clientId: string) => JWTVerifyGetKey = workosKeys, fetcher: typeof fetch = (...a) => fetch(...a)) {
   return {
     async fetch(request, env) {
       const url = new URL(request.url)
@@ -48,6 +56,63 @@ export function createWorker(keysFor: (clientId: string) => JWTVerifyGetKey = wo
           'SELECT name, bills_right AS billsRight, points, timer_seconds AS timer, total_ms AS totalMs FROM anal_friends_scores WHERE date = ? ORDER BY points DESC, total_ms ASC, created_at ASC, player_id ASC LIMIT ?',
         ).bind(date, TOP).all()
         return json({ date, scores: results })
+      }
+
+      // The Anal Friends archive: every past day's game, £1 each, remembered per account.
+      if (url.pathname.startsWith(`${API}/anal-friends/archive/`)) {
+        const clientId = env.WORKOS_CLIENT_ID || workosClientId(url.hostname)
+        const userId = await authenticate(request, keysFor(clientId), workosIssuer(clientId))
+        if (!userId) return json({ error: 'Sign in to buy old bills.' }, 401)
+        const today = londonDate()
+        const owned = async () =>
+          (await env.DB.prepare('SELECT date FROM anal_friends_unlocks WHERE player_id = ? ORDER BY date DESC').bind(userId).all<{ date: string }>()).results.map((r) => r.date)
+
+        if (request.method === 'GET' && url.pathname === `${API}/anal-friends/archive/unlocks`) return json({ dates: await owned() })
+
+        if (request.method === 'POST' && url.pathname === `${API}/anal-friends/archive/checkout`) {
+          const date = ((await request.json().catch(() => null)) as { date?: unknown } | null)?.date
+          if (!isArchiveDate(date, today)) return json({ error: 'That game isn’t in the archive.' }, 400)
+          if ((await owned()).includes(date)) return json({ unlocked: true, date })
+          if (!env.STRIPE_SECRET_KEY) return json({ error: 'Payments aren’t switched on yet.' }, 503)
+          const back = `${url.origin}/day26/anal-friends/`
+          try {
+            const session = await stripeClient(env.STRIPE_SECRET_KEY, fetcher).createCheckout({
+              mode: 'payment',
+              client_reference_id: userId,
+              metadata: { app: APP, product: ARCHIVE, date },
+              line_items: { 0: { quantity: 1, price_data: { currency: 'gbp', unit_amount: ARCHIVE_PRICE_PENCE, product_data: { name: `Anal Friends ${gameLabel(generateGame(date).number)}` } } } },
+              success_url: `${back}?play=${date}&paid={CHECKOUT_SESSION_ID}`,
+              cancel_url: back,
+            })
+            if (!session.url) throw new Error('No checkout page')
+            return json({ url: session.url })
+          } catch {
+            return json({ error: 'Couldn’t open the checkout. Try again.' }, 502)
+          }
+        }
+
+        // Back from Stripe: read the session ourselves, never trust the page that it was paid.
+        if (request.method === 'POST' && url.pathname === `${API}/anal-friends/archive/unlocks`) {
+          const sessionId = ((await request.json().catch(() => null)) as { sessionId?: unknown } | null)?.sessionId
+          if (typeof sessionId !== 'string' || !SESSION_ID.test(sessionId)) return json({ error: 'That payment couldn’t be read.' }, 400)
+          if (!env.STRIPE_SECRET_KEY) return json({ error: 'Payments aren’t switched on yet.' }, 503)
+          let session
+          try {
+            session = await stripeClient(env.STRIPE_SECRET_KEY, fetcher).readCheckout(sessionId)
+          } catch {
+            return json({ error: 'Couldn’t check that payment with Stripe. Try again.' }, 502)
+          }
+          const date = session.metadata?.date
+          const ours = session.metadata?.app === APP && session.metadata?.product === ARCHIVE && session.client_reference_id === userId
+          if (!ours || !isArchiveDate(date, today)) return json({ error: 'That payment isn’t for this account.' }, 403)
+          if (session.payment_status !== 'paid') return json({ error: 'That payment hasn’t gone through.' }, 402)
+          await env.DB.prepare(
+            'INSERT OR IGNORE INTO anal_friends_unlocks (player_id, date, session_id, amount_pence, livemode) VALUES (?, ?, ?, ?, ?)',
+          ).bind(userId, date, session.id, session.amount_total ?? 0, session.livemode ? 1 : 0).run()
+          return json({ date, dates: await owned() })
+        }
+
+        return json({ error: 'Not found' }, 404)
       }
 
       // Posting a score needs a sign-in. The player is the token's user id, never anything the page sends.

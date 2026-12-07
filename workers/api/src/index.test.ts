@@ -3,9 +3,9 @@
 import { readFileSync } from 'node:fs'
 import { URL as NodeURL } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
-import { exportJWK, generateKeyPair, SignJWT, createLocalJWKSet } from 'jose'
+import { exportJWK, generateKeyPair, SignJWT, createLocalJWKSet, type JWTVerifyGetKey } from 'jose'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { buildFlashGame, generateGame, londonDate, PubGame, pubOrderTotal, workosClientId, type PubScoreEvent } from '@day26/shared'
+import { archiveDates, buildFlashGame, generateGame, londonDate, PubGame, pubOrderTotal, workosClientId, type PubScoreEvent } from '@day26/shared'
 import { workosIssuer } from './auth'
 import { createWorker, type Env } from './index'
 
@@ -42,10 +42,11 @@ function fakeDb() {
 const clientId = workosClientId('build40for40.com')
 let worker: ReturnType<typeof createWorker>
 let tokenFor: (userId: string, issuer?: string) => Promise<string>
+let keys: JWTVerifyGetKey
 
 beforeAll(async () => {
   const { publicKey, privateKey } = await generateKeyPair('RS256')
-  const keys = createLocalJWKSet({ keys: [{ ...(await exportJWK(publicKey)), alg: 'RS256' }] })
+  keys = createLocalJWKSet({ keys: [{ ...(await exportJWK(publicKey)), alg: 'RS256' }] })
   worker = createWorker(() => keys)
   tokenFor = (userId, issuer = workosIssuer(clientId)) =>
     new SignJWT({}).setProtectedHeader({ alg: 'RS256' }).setSubject(userId).setIssuer(issuer).setExpirationTime('5m').sign(privateKey)
@@ -221,6 +222,84 @@ it('scores an Anal Friends game on the Worker, once per signed-in player, most p
       ['Cal', 5, 625, 60],
     ])
     expect(board.scores[0]?.totalMs).toBe(40000)
+  } finally {
+    sqlite.close()
+  }
+})
+
+it('sells archive games through Stripe and only unlocks paid sessions for the buyer', async () => {
+  const sqlite = new DatabaseSync(':memory:')
+  try {
+    sqlite.exec(readFileSync(new NodeURL('../migrations/0005_anal_friends_unlocks.sql', import.meta.url), 'utf8'))
+    const DB = {
+      prepare(sql: string) {
+        const statement = sqlite.prepare(sql)
+        return { bind: (...args: (string | number)[]) => ({
+          run: async () => ({ meta: statement.run(...args) }),
+          all: async () => ({ results: statement.all(...args) }),
+        }) }
+      },
+    } as unknown as D1Database
+
+    // A pretend Stripe: creating a session stores it, and tests mark it paid.
+    const sessions = new Map<string, Record<string, unknown>>()
+    const stripe: typeof fetch = async (input, init) => {
+      const path = String(input).replace('https://api.stripe.com/v1/', '')
+      if (init?.method === 'POST') {
+        const f = new URLSearchParams(String(init.body))
+        const id = `cs_test_${sessions.size + 1}`
+        sessions.set(id, {
+          id,
+          url: `https://checkout.stripe.com/${id}`,
+          payment_status: 'unpaid',
+          client_reference_id: f.get('client_reference_id'),
+          metadata: { app: f.get('metadata[app]'), product: f.get('metadata[product]'), date: f.get('metadata[date]') },
+          amount_total: Number(f.get('line_items[0][price_data][unit_amount]')),
+          livemode: false,
+          success_url: f.get('success_url'),
+        })
+        return Response.json(sessions.get(id))
+      }
+      const session = sessions.get(decodeURIComponent(path.split('/').pop()!))
+      return session ? Response.json(session) : new Response('{}', { status: 404 })
+    }
+    const shop = createWorker(() => keys, stripe)
+    const env = { DB, STRIPE_SECRET_KEY: 'sk_test_fake' }
+    const send = (path: string, token: string, body?: unknown, e: Env = env) =>
+      shop.fetch(new Request(`https://build40for40.com/day26/api/anal-friends/archive/${path}`, {
+        method: body ? 'POST' : 'GET',
+        headers: { Authorization: `Bearer ${token}` },
+        body: body ? JSON.stringify(body) : undefined,
+      }) as never, e)
+
+    const date = archiveDates(londonDate())[0]!
+    const ana = await tokenFor('user_buy_01')
+    const ben = await tokenFor('user_buy_02')
+    expect((await send('unlocks', 'nope')).status).toBe(401)
+    expect((await send('checkout', ana, { date: londonDate() })).status).toBe(400)
+    expect((await send('checkout', ana, { date }, { DB })).status).toBe(503)
+
+    const checkout = await send('checkout', ana, { date })
+    expect(checkout.status).toBe(200)
+    expect(((await checkout.json()) as { url: string }).url).toBe('https://checkout.stripe.com/cs_test_1')
+    const made = sessions.get('cs_test_1')!
+    expect(made.metadata).toEqual({ app: 'day26', product: 'anal-friends-archive', date })
+    expect(made.amount_total).toBe(100)
+    expect(made.success_url).toContain(`?play=${date}&paid={CHECKOUT_SESSION_ID}`)
+
+    // Not paid yet, or someone else's session: nothing unlocks.
+    expect((await send('unlocks', ana, { sessionId: 'cs_test_1' })).status).toBe(402)
+    made.payment_status = 'paid'
+    expect((await send('unlocks', ben, { sessionId: 'cs_test_1' })).status).toBe(403)
+    expect((await send('unlocks', ana, { sessionId: 'not a session' })).status).toBe(400)
+
+    const unlocked = await send('unlocks', ana, { sessionId: 'cs_test_1' })
+    expect(unlocked.status).toBe(200)
+    expect(((await unlocked.json()) as { dates: string[] }).dates).toEqual([date])
+    // Coming back twice is fine, and buying again says it's already yours.
+    expect((await send('unlocks', ana, { sessionId: 'cs_test_1' })).status).toBe(200)
+    expect(await (await send('checkout', ana, { date })).json()).toEqual({ unlocked: true, date })
+    expect(await (await send('unlocks', ben)).json()).toEqual({ dates: [] })
   } finally {
     sqlite.close()
   }
