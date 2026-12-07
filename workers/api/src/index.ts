@@ -30,7 +30,9 @@ export function createWorker(keysFor: (clientId: string) => JWTVerifyGetKey = wo
 
       if (url.pathname === '/day26/make' || url.pathname === '/day26/make/') {
         // Leave out a fragment so the browser carries the original shared design across.
-        return Response.redirect(`https://build40for40.com/day39/${url.search}`, 308)
+        const maker = new URL(`https://build40for40.com/day39/${url.search}`)
+        maker.searchParams.set('maker', '1')
+        return Response.redirect(maker, 308)
       }
 
       // Anyone can read the leaderboard.
