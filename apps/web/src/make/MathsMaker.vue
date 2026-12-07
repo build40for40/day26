@@ -1,23 +1,40 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { mulberry32, seedFromString } from '@day26/shared'
 import ToyboxMark from './ToyboxMark.vue'
 import HeroOutfit from './HeroOutfit.vue'
 import MakerChoices from './MakerChoices.vue'
 import NumberStepper from './NumberStepper.vue'
 import NumberBlocks from './NumberBlocks.vue'
-import { createQuestion, heroes, loadDesign, makeQuestion, maths, objects, outfits, questionLimits, ranges, rewards, saveDesign, startingIngredients, worlds } from './design'
+import { createQuestion, decodeDesign, encodeDesign, heroes, loadDesign, makeQuestion, maths, objects, outfits, questionLimits, ranges, rewards, saveDesign, startingIngredients, worlds } from './design'
 
 const home = import.meta.env.BASE_URL
-const d = ref(loadDesign())
-watch(d, saveDesign, { deep: true })
+const incoming = decodeDesign(window.location.hash)
+const viewingShared = ref(Boolean(incoming))
+const d = ref(incoming ?? loadDesign())
+watch(d, (design) => {
+  if (!viewingShared.value) saveDesign(design)
+}, { deep: true })
 
 const steps = ['Pick a world and hero', 'Pick your maths', 'Choose a celebration']
 const step = ref(0)
-const mode = ref<'make' | 'play' | 'done'>('make')
+const mode = ref<'make' | 'play' | 'done'>(incoming ? 'play' : 'make')
 const heading = ref<HTMLElement | null>(null)
 const total = 5
 const completed = ref(0)
-const question = ref(makeQuestion(d.value.maths, d.value.range))
+function gameRandom() {
+  return mulberry32(seedFromString(encodeDesign(d.value)))
+}
+let random = gameRandom()
+const question = ref(createQuestion(d.value.maths, d.value.range, startingIngredients(d.value), random))
+const shareOpen = ref(false)
+const shareMessage = ref('')
+const shareInput = ref<HTMLInputElement | null>(null)
+const shareUrl = computed(() => {
+  const url = new URL(`${home}make/`, window.location.origin)
+  url.hash = encodeDesign(d.value)
+  return url.href
+})
 const wrong = ref<number[]>([])
 const correct = ref(false)
 const feedback = ref('')
@@ -75,14 +92,15 @@ function nextStep(delta: number) {
 
 function resetQuestion(previous?: string) {
   question.value = previous
-    ? makeQuestion(d.value.maths, d.value.range, previous)
-    : createQuestion(d.value.maths, d.value.range, ingredients.value)
+    ? makeQuestion(d.value.maths, d.value.range, previous, random)
+    : createQuestion(d.value.maths, d.value.range, ingredients.value, random)
   wrong.value = []
   correct.value = false
   feedback.value = ''
 }
 
 function play() {
+  random = gameRandom()
   completed.value = 0
   resetQuestion()
   mode.value = 'play'
@@ -111,12 +129,53 @@ function nextQuestion() {
 
 function edit() {
   if (spoken) window.speechSynthesis.cancel()
+  if (viewingShared.value) {
+    viewingShared.value = false
+    window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}`)
+  }
+  shareOpen.value = false
   mode.value = 'make'
   step.value = 0
   focusHeading()
 }
 
-onBeforeUnmount(() => { if (spoken) window.speechSynthesis.cancel() })
+async function showShare() {
+  shareOpen.value = true
+  shareMessage.value = ''
+  await nextTick()
+  shareInput.value?.focus()
+  shareInput.value?.select()
+}
+
+async function copyLink() {
+  try {
+    await navigator.clipboard.writeText(shareUrl.value)
+    shareMessage.value = 'Link copied!'
+  } catch {
+    shareInput.value?.focus()
+    shareInput.value?.select()
+    shareMessage.value = 'The link is selected. Copy it to share.'
+  }
+}
+
+function followShareLink() {
+  const shared = decodeDesign(window.location.hash)
+  if (shared) {
+    viewingShared.value = true
+    shareOpen.value = false
+    d.value = shared
+    play()
+  } else if (viewingShared.value) {
+    d.value = loadDesign()
+    edit()
+  }
+}
+
+onMounted(() => window.addEventListener('hashchange', followShareLink))
+onBeforeUnmount(() => {
+  window.removeEventListener('hashchange', followShareLink)
+  if (spoken) window.speechSynthesis.cancel()
+})
 </script>
 
 <template>
@@ -124,6 +183,7 @@ onBeforeUnmount(() => { if (spoken) window.speechSynthesis.cancel() })
     <a class="back-to-games" :href="home">← All maths games</a>
     <header class="mast">
       <h1><ToyboxMark /> Maths Toybox</h1>
+      <p class="age-label">Made for 5-year-olds</p>
     </header>
 
     <div v-if="mode === 'make'" class="workbench">
@@ -158,6 +218,7 @@ onBeforeUnmount(() => { if (spoken) window.speechSynthesis.cancel() })
           <button v-if="step > 0" class="secondary" type="button" @click="nextStep(-1)">Back</button>
           <button v-if="step < steps.length - 1" type="button" @click="nextStep(1)">Next →</button>
           <button v-else type="button" @click="play">Play my game ▶</button>
+          <button v-if="step === steps.length - 1" class="secondary" type="button" @click="showShare">Share my game</button>
         </div>
       </section>
       <aside class="stage preview" :class="d.world" aria-label="Your game preview">
@@ -183,10 +244,13 @@ onBeforeUnmount(() => { if (spoken) window.speechSynthesis.cancel() })
     <section v-else class="stage play" :class="d.world">
       <div class="play-top">
         <p>{{ mode === 'done' ? '5 of 5 solved' : `Question ${completed + (correct ? 0 : 1)} of ${total}` }}</p>
-        <button type="button" class="small" @click="edit">Change my game</button>
+        <div class="play-tools">
+          <button type="button" class="small" @click="showShare">Share my game</button>
+          <button type="button" class="small" @click="edit">{{ viewingShared ? 'Make my own game' : 'Change my game' }}</button>
+        </div>
       </div>
       <HeroOutfit class="hero" :world="d.world" :hero="d.hero" />
-      <h2 ref="heading" tabindex="-1">{{ mode === 'done' ? 'You made a game!' : title }}</h2>
+      <h2 ref="heading" tabindex="-1">{{ mode === 'done' ? (viewingShared ? 'You did it!' : 'You made a game!') : title }}</h2>
       <template v-if="mode === 'play'">
         <div class="question">
           <p>{{ questionText }}</p>
@@ -211,6 +275,18 @@ onBeforeUnmount(() => { if (spoken) window.speechSynthesis.cancel() })
         <p>You solved five questions in <strong>{{ title }}</strong>.</p>
         <button class="advance" type="button" @click="play">Play again</button>
       </template>
+    </section>
+
+    <section v-if="shareOpen" class="panel share-panel" aria-labelledby="share-title">
+      <h2 id="share-title">Share {{ title }}</h2>
+      <p>Anyone with this link can play your game.</p>
+      <label for="toybox-share-link">Your game link</label>
+      <input id="toybox-share-link" ref="shareInput" :value="shareUrl" readonly @focus="shareInput?.select()" />
+      <div class="actions">
+        <button type="button" @click="copyLink">Copy link</button>
+        <button type="button" class="secondary" @click="shareOpen = false">Done</button>
+      </div>
+      <p v-if="shareMessage" role="status">{{ shareMessage }}</p>
     </section>
   </main>
 </template>

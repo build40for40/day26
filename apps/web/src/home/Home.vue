@@ -72,7 +72,7 @@ const tableGuests = CAST.slice(0, 3)
     <section class="maker-link" aria-labelledby="maker-title">
       <div>
         <h2 id="maker-title"><ToyboxMark /> Maths Toybox</h2>
-        <p>Make your own maths game. Pick the hero, build a question, then play.</p>
+        <p><strong>Made for 5-year-olds.</strong> Pick a hero, build a question, then play.</p>
       </div>
       <a :href="`${base}make/`">Make a game <span aria-hidden="true">↗</span></a>
     </section>

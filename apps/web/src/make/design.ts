@@ -108,7 +108,7 @@ export function startingIngredients(design: Design): Ingredients {
   return { first, second }
 }
 
-export function makeQuestion(mode: Design['maths'], range: NumberRange, previous?: string) {
+export function makeQuestion(mode: Design['maths'], range: NumberRange, previous?: string, random = Math.random) {
   const limit = mode === 'spot' ? 5 : range
   const candidates: { first: number; second: number; key: string }[] = []
   const add = (first: number, second = 0) => candidates.push({ first, second, key: `${first}:${second}` })
@@ -127,10 +127,10 @@ export function makeQuestion(mode: Design['maths'], range: NumberRange, previous
   }
 
   const varied = candidates.filter((choice) => choice.key !== previous)
-  return createQuestion(mode, range, varied[Math.floor(Math.random() * varied.length)]!)
+  return createQuestion(mode, range, varied[Math.floor(random() * varied.length)]!, random)
 }
 
-export function createQuestion(mode: Design['maths'], range: NumberRange, { first, second }: Ingredients) {
+export function createQuestion(mode: Design['maths'], range: NumberRange, { first, second }: Ingredients, random = Math.random) {
   const key = `${first}:${second}`
   const limit = mode === 'spot' ? 5 : range
   const answer = mode === 'compare' ? Math.sign(second - first) + 1
@@ -144,10 +144,58 @@ export function createQuestion(mode: Design['maths'], range: NumberRange, { firs
   const start = Math.max(minimum, Math.min(answer - 1, limit - 2))
   const choices = [start, start + 1, start + 2]
   for (let index = choices.length - 1; index > 0; index--) {
-    const swap = Math.floor(Math.random() * (index + 1))
+    const swap = Math.floor(random() * (index + 1))
     const value = choices[index]!
     choices[index] = choices[swap]!
     choices[swap] = value
   }
   return { first, second, answer, choices, key }
+}
+
+/** Encode the playable design only. The fragment stays in the browser. */
+export function encodeDesign(design: Design): string {
+  const { first, second } = startingIngredients(design)
+  return new URLSearchParams({
+    game: '1',
+    world: design.world,
+    hero: design.hero,
+    objects: design.object,
+    type: design.maths,
+    range: String(design.range),
+    reward: design.reward,
+    name: design.name.trim().slice(0, 30),
+    first: String(first),
+    second: String(second),
+  }).toString()
+}
+
+function lookup<Key extends string>(choices: Record<Key, unknown>, value: string | null): Key | null {
+  return value && Object.hasOwn(choices, value) ? value as Key : null
+}
+
+export function decodeDesign(hash: string): Design | null {
+  const params = new URLSearchParams(hash.replace(/^#/, ''))
+  if (params.get('game') !== '1') return null
+
+  const world = lookup(worlds, params.get('world'))
+  const hero = lookup(heroes, params.get('hero'))
+  const object = lookup(objects, params.get('objects'))
+  const type = lookup(maths, params.get('type'))
+  const reward = lookup(rewards, params.get('reward'))
+  const range = params.get('range') === '10' ? 10 : params.get('range') === '5' ? 5 : null
+  const rawFirst = params.get('first')
+  const rawSecond = params.get('second')
+  if (!world || !hero || !object || !type || !reward || !range
+    || !rawFirst || !rawSecond || !/^\d{1,2}$/.test(rawFirst) || !/^\d{1,2}$/.test(rawSecond)) return null
+
+  const first = Number(rawFirst)
+  const second = Number(rawSecond)
+  const limits = questionLimits(type, range, first)
+  if (first < limits.minimum || first > limits.maximum || second > limits.secondMaximum) return null
+
+  return {
+    world, hero, object, maths: type, range, reward,
+    name: (params.get('name') ?? '').trim().slice(0, 30),
+    questions: { [type]: { first, second } },
+  }
 }
