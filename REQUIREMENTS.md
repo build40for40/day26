@@ -33,7 +33,11 @@ Overcooked-style drink orders. The player works out the total for each order fro
 
 - Two very long numbers to add or subtract. They're visible only while the player holds a button.
 - The shortest hold time wins. The player can take as long as they like to do the sum once they let go.
-- **Open:** how many digits, how difficulty grows, whether the answer is typed or picked, what happens on a wrong answer, and how many rounds make a game.
+- **Digits:** the numbers start at 3 digits and gain a digit after each right answer, up to 6.
+- **Answer:** the player types it, on a number pad.
+- **Wrong answer:** game over.
+- **Rounds:** 5 rounds make a game.
+- **Open:** how the game is scored across rounds (the notes say the shortest hold wins), and whether add and subtract are mixed or alternate.
 
 ## 3. Anal Friends (bill splitting)
 
