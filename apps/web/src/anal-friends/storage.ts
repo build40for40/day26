@@ -1,4 +1,4 @@
-import { previousDate, type RoundResult } from '@day26/shared'
+import { previousDate, TIMERS, type RoundResult } from '@day26/shared'
 
 /** Today's game on this device. localStorage can throw or be empty, so every call is guarded. */
 export interface DayState {
@@ -51,7 +51,9 @@ export const saveDay = (date: string, state: DayState) => write(dayKey(date), st
 /** The timer buttons remember your last choice for the next day. It used to be on or off, and on was 30 seconds. */
 export function loadTimerChoice(): number {
   const v = read<number | boolean>(timerKey)
-  return v === true ? 30 : typeof v === 'number' ? v : 0
+  const seconds = v === true ? 30 : typeof v === 'number' ? v : 0
+  // No timer and 45 seconds are gone, so those (and first-timers) start on the easy 60.
+  return TIMERS.some((t) => t.seconds === seconds) ? seconds : 60
 }
 export const saveTimerChoice = (seconds: number) => write(timerKey, seconds)
 
