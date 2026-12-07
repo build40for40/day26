@@ -45,8 +45,8 @@ Requirements are in `REQUIREMENTS.md`.
 
 A pnpm workspace, all TypeScript, set up as the monorepo rule in `../AGENTS.md` says (root `pnpm-workspace.yaml`, one `pnpm-lock.yaml`, pnpm pinned under `packageManager`).
 
-- `apps/web`: Vue 3 and Vite, one site with a page per game. Each game has a folder with its own `index.html` and entry (`flash/`, `pub/`, `anal-friends/`) listed in `vite.config.ts`. Builds to `apps/web/dist/day26/`. Pub is a placeholder page for whoever builds it.
-- `packages/shared`: code every game imports. The daily seed (`londonDate`, `mulberry32`), the Flash rounds (`buildFlashGame`), the score checks (`parseScore`) and the Anal Friends dinners (`generateDinner`).
+- `apps/web`: Vue 3 and Vite, one site with a page per game. Each game has a folder with its own `index.html` and entry (`flash/`, `pub/`, `anal-friends/`) listed in `vite.config.ts`. Builds to `apps/web/dist/day26/`. Pub is scaffolded: its design, art prompts and a page with the scene, tickets and till are in `apps/web/src/pub/`.
+- `packages/shared`: code every game imports. The daily seed (`londonDate`, `mulberry32`), the Flash rounds (`buildFlashGame`), the score checks (`parseScore`), the Anal Friends dinners (`generateDinner`) and the Pub menu and totals (`PUB_MENU`, `pubOrderTotal`, `pubTip`).
 - `workers/api`: one Worker named `day26` that serves `apps/web/dist` as static assets on `build40for40.com/day26/*` and runs only `/day26/api/*`. The leaderboard is a D1 database called `day26`, with migrations in `workers/api/migrations/`.
 
 Tests sit next to their code as `*.test.ts`. Every package has `check` (type-check, then tests).
