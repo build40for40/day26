@@ -1,6 +1,9 @@
 /** What this device remembers about the daily game. localStorage can throw, so every call is guarded. */
 export interface Attempt {
+  /** 'over' is a go from before wrong answers carried on. It's read as a finished game with no score. */
   status: 'started' | 'over' | 'done'
+  correct?: number
+  answers?: number[]
   totalMs?: number
   holdMs?: number
   posted?: boolean
