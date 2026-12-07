@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
+import PixelIcon from './PixelIcon.vue'
 
 /**
  * Today's leaderboard on the score screen. Anyone can read it. Signed-in players' daily scores are
@@ -80,7 +81,7 @@ onMounted(() => {
         <span class="rank">{{ i + 1 }}</span>
         <span class="who">{{ row.name }}</span>
         <span class="pts">{{ row.points }}</span>
-        <span class="meta">{{ row.billsRight }}/5 · ⏱{{ row.timer }}s · {{ secs(row.totalMs) }}</span>
+        <span class="meta">{{ row.billsRight }}/5 · <PixelIcon name="clock" />{{ row.timer }}s · {{ secs(row.totalMs) }}</span>
       </li>
     </ol>
   </section>
