@@ -96,11 +96,13 @@ describe('leaderboard API', () => {
   })
 
   it("keeps a player's first game of the day", async () => {
-    const { db } = fakeDb()
+    const { db, rows } = fakeDb()
     const env = { DB: db }
     const token = await tokenFor('user_01')
-    expect((await post(env, score(), token)).status).toBe(201)
+    expect((await post(env, score({ totalMs: 9000 }), token)).status).toBe(201)
     expect((await post(env, score({ totalMs: 5000 }), token)).status).toBe(409)
+    expect(rows).toHaveLength(1)
+    expect(rows[0]?.totalMs).toBe(9000)
   })
 
   it('rejects made up times and other days', async () => {
@@ -117,6 +119,8 @@ describe('leaderboard API', () => {
     const env = { DB: db }
     expect((await call(env, '/day26/api/nope')).status).toBe(404)
     expect((await call(env, '/day26/api/leaderboard?date=soon')).status).toBe(400)
+    expect((await call(env, '/day26/api/pub/leaderboard?date=soon')).status).toBe(400)
+    expect((await call(env, '/day26/api/anal-friends/leaderboard?date=soon')).status).toBe(400)
   })
 })
 

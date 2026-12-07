@@ -1,22 +1,26 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import { formatPounds, MAX_NAME_LENGTH, type PubScoreSubmission } from '@day26/shared'
+import { computed, onMounted, ref, watch } from 'vue'
+import { cleanName, formatPounds, type PubScoreSubmission } from '@day26/shared'
 import { getAuth, returnToCurrentPage } from '../flash/auth'
 import { savedName, saveName } from '../flash/storage'
 import { loadPubDay, savePubDay } from './storage'
 
-const props = defineProps<{ date: string }>()
+const props = defineProps<{ date: string; signedIn?: boolean | null }>()
+const emit = defineEmits<{ 'sign-in': []; 'auth-expired': [] }>()
+
 const api = `${import.meta.env.BASE_URL}api/pub`
 const shift = loadPubDay(props.date)
 const eligible = Boolean(shift?.done && !shift.abandoned && shift.scoreEvents?.length)
 const posted = ref(Boolean(shift?.posted))
-const name = ref(savedName())
-const signedIn = ref<boolean | null>(null)
+const localSignedIn = ref<boolean | null>(null)
 const busy = ref(false)
 const postError = ref('')
 const boardError = ref(false)
 const rows = ref<{ name: string; takingsPence: number; ordersServed: number }[] | null>(null)
 const section = ref<HTMLElement | null>(null)
+let autoPostAttempted = false
+
+const effectiveSignedIn = computed(() => (props.signedIn !== undefined ? props.signedIn : localSignedIn.value))
 
 async function load() {
   boardError.value = false
@@ -30,15 +34,19 @@ async function load() {
 }
 
 async function checkSignIn() {
-  if (!eligible || posted.value) return
+  if (props.signedIn !== undefined || !eligible || posted.value) return
   try {
-    signedIn.value = (await getAuth()).getUser() !== null
+    localSignedIn.value = (await getAuth()).getUser() !== null
   } catch {
-    signedIn.value = false
+    localSignedIn.value = false
   }
 }
 
 async function signIn() {
+  if (props.signedIn !== undefined) {
+    emit('sign-in')
+    return
+  }
   busy.value = true
   postError.value = ''
   try {
@@ -51,23 +59,28 @@ async function signIn() {
 }
 
 async function post() {
-  if (busy.value || !shift?.scoreEvents?.length) return
+  if (busy.value || posted.value || !shift?.scoreEvents?.length) return
   busy.value = true
   postError.value = ''
   try {
     const token = await (await getAuth()).getAccessToken()
-    const score: PubScoreSubmission = { date: props.date, name: name.value, events: shift.scoreEvents }
+    const cleaned = cleanName(savedName())
+    const submitName = cleaned || 'Player'
+    const score: PubScoreSubmission = { date: props.date, name: submitName, events: shift.scoreEvents }
     const response = await fetch(`${api}/scores`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify(score),
     })
-    if (response.status === 401) signedIn.value = false
+    if (response.status === 401) {
+      localSignedIn.value = false
+      emit('auth-expired')
+    }
     if (!response.ok && response.status !== 409) {
       const result = await response.json().catch(() => null)
       throw new Error(result?.error ?? 'Couldn’t post your score. Try again.')
     }
-    if (response.ok) saveName(name.value)
+    if (response.ok && cleaned) saveName(cleaned)
     posted.value = true
     savePubDay(props.date, { ...shift, posted: true })
     await load()
@@ -77,6 +90,17 @@ async function post() {
     busy.value = false
   }
 }
+
+watch(
+  effectiveSignedIn,
+  (isSignedIn) => {
+    if (isSignedIn === true && eligible && !posted.value && !autoPostAttempted) {
+      autoPostAttempted = true
+      void post()
+    }
+  },
+  { immediate: true },
+)
 
 onMounted(() => {
   void load()
@@ -94,14 +118,15 @@ onMounted(() => {
 
     <p v-if="posted" role="status">Your score is on the board.</p>
     <template v-else-if="eligible">
-      <p v-if="signedIn === null" class="muted">Checking sign-in…</p>
-      <button v-else-if="!signedIn" type="button" :disabled="busy" @click="signIn">Sign in to post my score</button>
-      <form v-else @submit.prevent="post">
-        <label for="pub-score-name">Your leaderboard name</label>
-        <input id="pub-score-name" v-model="name" :maxlength="MAX_NAME_LENGTH" autocomplete="nickname" required />
-        <button type="submit" :disabled="busy || !name.trim()">{{ busy ? 'Posting…' : 'Post my score' }}</button>
-      </form>
-      <p v-if="postError" role="alert">{{ postError }}</p>
+      <p v-if="effectiveSignedIn === null" class="muted">Checking sign-in…</p>
+      <button v-else-if="!effectiveSignedIn" type="button" :disabled="busy" @click="signIn">
+        Sign in to post my score
+      </button>
+      <p v-else-if="busy" class="muted" role="status">Posting your score…</p>
+      <template v-else-if="postError">
+        <p role="alert">{{ postError }}</p>
+        <button type="button" class="secondary" @click="post">Try posting again</button>
+      </template>
     </template>
     <p v-else-if="shift?.abandoned" class="muted">Only completed shifts can be posted.</p>
     <p v-else class="muted">This shift was saved without a leaderboard record. You can post after a new shift.</p>
@@ -123,7 +148,6 @@ onMounted(() => {
 <style scoped>
 .pub-leaderboard { margin: 0; }
 h2 { margin: 0; font-size: 1.2rem; }
-form { display: grid; gap: .45rem; }
 ol { margin: .65rem 0 0; padding-inline-start: 1.5rem; }
 li { padding: .45rem .1rem; border-top: 1px solid var(--line); }
 li div { display: flex; justify-content: space-between; gap: .8rem; }

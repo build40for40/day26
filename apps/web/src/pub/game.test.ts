@@ -1,7 +1,23 @@
 import { defineComponent, ref } from 'vue'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { buildPubSchedule, formatPounds, londonDate, pubOrderTotal } from '@day26/shared'
+
+const authMock = vi.hoisted(() => ({
+  user: null as { id: string } | null,
+  token: 'test-token',
+  signIn: vi.fn(async () => {}),
+}))
+
+vi.mock('../flash/auth', () => ({
+  getAuth: vi.fn(async () => ({
+    getUser: () => authMock.user,
+    getAccessToken: async () => authMock.token,
+    signIn: authMock.signIn,
+  })),
+  returnToCurrentPage: (hash = '') => `${window.location.pathname}${window.location.search}${hash}`,
+}))
+
 import PubPage from './PubPage.vue'
 import TillKeypad from './TillKeypad.vue'
 import { currentPubStreak, loadPubDay, loadPubStats, recordPubResult, savePubDay } from './storage'
@@ -156,6 +172,35 @@ describe('TillKeypad', () => {
     wrapper.unmount()
   })
 
+  it('appends two zeros with the .00 button without exceeding max digits or adding leading zeros', async () => {
+    const wrapper = mount(KeypadHost)
+
+    const clickKey = async (label: string) => {
+      const btn = wrapper.findAll('button').find((b) => b.text() === label)
+      expect(btn, `button ${label}`).toBeTruthy()
+      await btn!.trigger('click')
+    }
+
+    // Empty input stays £0.00
+    await clickKey('.00')
+    expect(wrapper.find('output').text()).toBe('£0.00')
+
+    // Whole pounds entry: 1, 1, .00 -> £11.00
+    await clickKey('1')
+    await clickKey('1')
+    await clickKey('.00')
+    expect(wrapper.find('output').text()).toBe('£11.00')
+
+    // Exceeding MAX_DIGITS (5) is ignored
+    await clickKey('.00')
+    expect(wrapper.find('output').text()).toBe('£11.00')
+
+    await clickKey('Serve')
+    expect(wrapper.emitted('serve')).toEqual([[1100]])
+
+    wrapper.unmount()
+  })
+
   it('supports physical keyboard digits, Backspace, Escape/C and Enter', async () => {
     const wrapper = mount(KeypadHost)
 
@@ -197,6 +242,17 @@ describe('PubPage', () => {
 
   beforeEach(() => {
     vi.stubGlobal('localStorage', createMemoryStorage())
+    authMock.user = null
+    authMock.signIn.mockClear()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string | URL, init?: RequestInit) => {
+        if (init?.method === 'POST') {
+          return new Response(JSON.stringify({ ok: true }), { status: 201 })
+        }
+        return new Response(JSON.stringify({ date: '2026-12-07', scores: [] }), { status: 200 })
+      }),
+    )
     rafQueue = []
     hiddenValue = false
     window.history.replaceState({}, '', '/day26/pub/?date=2026-12-07')
@@ -367,5 +423,92 @@ describe('PubPage', () => {
     })
     expect(loadPubStats().played).toBe(1)
     wrapper2.unmount()
+  })
+
+  it('requires sign-in for Play again when signed out, and auto-submits daily score once signed in', async () => {
+    const fetchMock = vi.mocked(fetch)
+    const wrapper = mount(PubPage, {
+      global: { stubs: { PubScene: StubPubScene } },
+    })
+
+    await wrapper.find('.start-btn').trigger('click')
+    flushFrames(700, 100)
+    await flushPromises()
+
+    // Signed-out player sees Play again, clicking it initiates sign-in instead of replaying.
+    const playAgainBtn = wrapper.find('.play-again-btn')
+    expect(playAgainBtn.exists()).toBe(true)
+    expect(playAgainBtn.text()).toBe('Play again')
+    await playAgainBtn.trigger('click')
+    await flushPromises()
+    expect(authMock.signIn).toHaveBeenCalledTimes(1)
+    expect(wrapper.text()).toContain('The pub is rammed!')
+    wrapper.unmount()
+
+    // Returning after sign-in automatically submits today's daily score and unlocks Play again.
+    authMock.user = { id: 'user_123' }
+    const wrapperSignedIn = mount(PubPage, {
+      global: { stubs: { PubScene: StubPubScene } },
+    })
+    await flushPromises()
+
+    const postCall = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')
+    expect(postCall).toBeTruthy()
+    expect(String(postCall![0])).toContain('/api/pub/scores')
+    expect(loadPubDay('2026-12-07')?.posted).toBe(true)
+    expect(wrapperSignedIn.text()).toContain('Your score is on the board.')
+    wrapperSignedIn.unmount()
+  })
+
+  it('gives signed-in players today’s daily puzzle first, auto-submits, and lets them Play again repeatedly', async () => {
+    authMock.user = { id: 'user_456' }
+    const fetchMock = vi.mocked(fetch)
+    const schedule = buildPubSchedule('2026-12-07', 2)
+    const expectedFirstTotal = pubOrderTotal(schedule[0]!.order)
+
+    const wrapper = mount(PubPage, {
+      global: { stubs: { PubScene: StubPubScene } },
+    })
+
+    // First play of the day is today's set daily puzzle even when already signed in.
+    await wrapper.find('.start-btn').trigger('click')
+    for (const ch of String(expectedFirstTotal)) {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: ch }))
+    }
+    await wrapper.vm.$nextTick()
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('.feedback').classes()).toContain('good')
+
+    // Finish today's daily shift -> score is automatically submitted without manual action.
+    flushFrames(700, 100)
+    await flushPromises()
+
+    const dailySnapshot = loadPubDay('2026-12-07')
+    expect(dailySnapshot?.done).toBe(true)
+    expect(dailySnapshot?.posted).toBe(true)
+    expect(dailySnapshot?.ordersServed).toBe(1)
+    const postCallsAfterDaily = fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')
+    expect(postCallsAfterDaily).toHaveLength(1)
+
+    // Clicking Play again starts a random replay shift without overwriting today's daily record.
+    await wrapper.find('.play-again-btn').trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('.ticket')).toHaveLength(1)
+    expect(authMock.signIn).not.toHaveBeenCalled()
+
+    // Finish the replay shift -> daily localStorage record stays untouched and no second POST fires.
+    flushFrames(700, 100)
+    await flushPromises()
+    expect(wrapper.text()).toContain('Bonus shift')
+    expect(loadPubDay('2026-12-07')).toEqual(dailySnapshot)
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1)
+
+    // Can click Play again a second time to keep playing random shifts.
+    await wrapper.find('.play-again-btn').trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('.ticket')).toHaveLength(1)
+
+    wrapper.unmount()
   })
 })

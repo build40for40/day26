@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { DAILY_PUZZLE_COUNT, DAILY_PUZZLE_INPUTS, dailyPuzzleInput } from './daily'
 import {
   PUB_ARCHETYPES,
   PUB_LEAVING_MS,
@@ -10,6 +11,8 @@ import {
   PubGame,
   buildPubSchedule,
   createPubShift,
+  createRandomPubGame,
+  createRandomPubShift,
   formatPounds,
   formatShiftTime,
   pubMoodForPatience,
@@ -176,6 +179,80 @@ describe('createPubShift / buildPubSchedule', () => {
       expect(g).toBeLessThanOrEqual(3100)
     }
   })
+
+  it('maps calendar dates onto the 365 canonical daily puzzle inputs', () => {
+    const date = '2026-12-07'
+    const canonical = dailyPuzzleInput(date)
+    expect(buildPubSchedule(date, 20)).toEqual(buildPubSchedule(canonical, 20))
+    // 365 days later wraps to the same canonical daily input.
+    expect(buildPubSchedule('2027-12-07', 20)).toEqual(buildPubSchedule(date, 20))
+    expect(buildPubSchedule('2026-12-08', 20)).not.toEqual(buildPubSchedule(date, 20))
+  })
+
+  it('generates valid Pub shifts for all 365 daily puzzle inputs', () => {
+    expect(DAILY_PUZZLE_INPUTS).toHaveLength(DAILY_PUZZLE_COUNT)
+    const fingerprints = new Set<string>()
+
+    for (const input of DAILY_PUZZLE_INPUTS) {
+      const schedule = buildPubSchedule(input, 30)
+      expect(schedule).toHaveLength(30)
+      expect(schedule[0]!.id).toBe(1)
+      expect(schedule[0]!.arrivalMs).toBe(0)
+      expect(schedule[1]!.id).toBe(2)
+      expect(schedule[1]!.arrivalMs).toBe(2500)
+
+      for (let i = 0; i < schedule.length; i++) {
+        const c = schedule[i]!
+        expect(c.id).toBe(i + 1)
+        if (i > 0) {
+          expect(c.arrivalMs).toBeGreaterThan(schedule[i - 1]!.arrivalMs)
+          expect(c.archetype).not.toBe(schedule[i - 1]!.archetype)
+        }
+        expect(PUB_ARCHETYPES).toContain(c.archetype)
+        expect(c.patienceDurationMs).toBeGreaterThanOrEqual(38_000)
+        expect(c.patienceDurationMs).toBeLessThanOrEqual(45_000)
+        expect(c.order.lines.length).toBeGreaterThanOrEqual(1)
+        expect(pubOrderTotal(c.order)).toBeGreaterThan(0)
+
+        const ids = c.order.lines.map((l) => l.drink.id)
+        expect(new Set(ids).size).toBe(ids.length)
+        if (c.arrivalMs < 30_000) {
+          for (const line of c.order.lines) {
+            expect(line.drink.round).toBe(true)
+            expect(line.quantity).toBeGreaterThanOrEqual(1)
+            expect(line.quantity).toBeLessThanOrEqual(2)
+          }
+        }
+      }
+
+      fingerprints.add(
+        schedule
+          .slice(0, 5)
+          .map((c) => `${c.archetype}:${c.arrivalMs}:${pubOrderTotal(c.order)}`)
+          .join('|'),
+      )
+    }
+
+    expect(fingerprints.size).toBe(DAILY_PUZZLE_COUNT)
+  })
+
+  it('generates fresh valid random shifts for replays', () => {
+    const a = createRandomPubShift()
+    const b = createRandomPubShift()
+    expect(a.seed).not.toBe(b.seed)
+
+    const schedA = buildPubSchedule(a.seed, 15)
+    const schedB = buildPubSchedule(b.seed, 15)
+    expect(schedA).not.toEqual(schedB)
+    expect(schedA[0]!.arrivalMs).toBe(0)
+    expect(schedA[1]!.arrivalMs).toBe(2500)
+
+    const game = createRandomPubGame()
+    const started = game.start()
+    expect(game.status).toBe('playing')
+    expect(started.arrived).toHaveLength(1)
+    expect(pubOrderTotal(game.selectedOrder!.order)).toBeGreaterThan(0)
+  })
 })
 
 describe('PubGame', () => {
@@ -317,6 +394,21 @@ describe('pubShareText', () => {
     expect(text).toContain('£132.40 orders + £16.20 tips')
     expect(text).toContain('19 rounds served')
     expect(text).toContain('2:54')
+    expect(text).not.toMatch(/[—–]| - /)
+  })
+
+  it('labels replay bonus shifts cleanly', () => {
+    const text = pubShareText({
+      date: '2026-12-07',
+      takingsPence: 9200,
+      ordersPence: 8400,
+      tipsPence: 800,
+      ordersServed: 10,
+      elapsedMs: 95_000,
+      replay: true,
+    })
+    expect(text).toContain('Pub bonus shift')
+    expect(text).toContain('£92.00')
     expect(text).not.toMatch(/[—–]| - /)
   })
 })

@@ -1,9 +1,23 @@
-import { workosClientId } from '@day26/shared'
+import { cleanName, workosClientId } from '@day26/shared'
+
+export interface AuthUser {
+  id: string
+  firstName?: string | null
+  lastName?: string | null
+}
 
 export interface Auth {
-  getUser(): { id: string } | null
+  getUser(): AuthUser | null
   getAccessToken(): Promise<string>
   signIn(options?: { state?: Record<string, unknown> }): Promise<void>
+}
+
+/** Picks a leaderboard display name for automatic score submission without ever using email. */
+export function defaultPlayerName(user: Pick<AuthUser, 'firstName' | 'lastName'> | null, storedName: string): string {
+  const saved = cleanName(storedName)
+  if (saved) return saved
+  const fromProfile = cleanName([user?.firstName, user?.lastName].filter(Boolean).join(' '))
+  return fromProfile || 'Player'
 }
 
 const FAKE_SIGNED_IN = 'day26:fake-signed-in'
@@ -54,7 +68,7 @@ export function returnToCurrentPage(hash = ''): string {
 
 /** `pnpm fake` signs in without WorkOS. Production builds drop this branch. */
 const fakeAuth: Auth = {
-  getUser: () => (sessionStorage.getItem(FAKE_SIGNED_IN) ? { id: 'user_local' } : null),
+  getUser: () => (sessionStorage.getItem(FAKE_SIGNED_IN) ? { id: 'user_local', firstName: 'Player' } : null),
   getAccessToken: async () => 'fake-token',
   signIn: async (options) => {
     sessionStorage.setItem(FAKE_SIGNED_IN, 'true')

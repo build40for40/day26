@@ -168,4 +168,5 @@ header { position: relative; }
   display: grid;
   gap: .65rem;
 }
+.play-again { margin-top: .75rem; }
 .leave-practice { margin-top: .85rem; }

@@ -1,24 +1,22 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import { londonDate, MAX_NAME_LENGTH, type AnalFriendsScoreSubmission, type RoundResult } from '@day26/shared'
-import { getAuth, returnToCurrentPage } from '../flash/auth'
-import { savedName, saveName } from '../flash/storage'
+import { onMounted, ref, watch } from 'vue'
 
 /**
- * Today's leaderboard on the score screen. Anyone can read it. Posting needs a sign-in, which goes
- * through Flash's allowlisted callback and comes straight back here. The Worker marks the answers
- * itself, so all this sends is what was typed and how long each bill took.
+ * Today's leaderboard on the score screen. Anyone can read it. Signed-in players' daily scores are
+ * submitted automatically by the page; signed-out players can sign in to submit and unlock replays.
  */
-const props = defineProps<{ date: string; timer: number; results: RoundResult[]; posted: boolean; testGame: boolean }>()
-const emit = defineEmits<{ posted: [] }>()
+const props = defineProps<{
+  date: string
+  eligible: boolean
+  posted: boolean
+  signedIn: boolean | null
+  submitting: boolean
+  submitError: string
+  reloadKey: number
+}>()
+const emit = defineEmits<{ signIn: []; retrySubmit: [] }>()
 
 const api = `${import.meta.env.BASE_URL}api/anal-friends`
-// Only today's real game: not a test reset, and not another day played with ?date in dev.
-const eligible = !props.testGame && props.date === londonDate()
-const name = ref(savedName())
-const signedIn = ref<boolean | null>(null)
-const busy = ref(false)
-const error = ref('')
 const boardError = ref(false)
 const rows = ref<{ name: string; billsRight: number; points: number; timer: number; totalMs: number }[] | null>(null)
 const section = ref<HTMLElement | null>(null)
@@ -34,60 +32,17 @@ async function load() {
   }
 }
 
-async function checkSignIn() {
-  if (!eligible || props.posted) return
-  try {
-    signedIn.value = (await getAuth()).getUser() !== null
-  } catch {
-    signedIn.value = false
-  }
-}
-
-async function signIn() {
-  busy.value = true
-  error.value = ''
-  try {
-    await (await getAuth()).signIn({ state: { returnTo: returnToCurrentPage('#leaderboard') } })
-  } catch {
-    error.value = 'Sign-in isn’t loading. Try again.'
-  } finally {
-    busy.value = false
-  }
-}
-
-async function post() {
-  if (busy.value) return
-  busy.value = true
-  error.value = ''
-  try {
-    const token = await (await getAuth()).getAccessToken()
-    const body: AnalFriendsScoreSubmission = { date: props.date, name: name.value, timer: props.timer, results: props.results }
-    const res = await fetch(`${api}/scores`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify(body),
-    })
-    if (res.status === 401) signedIn.value = false
-    // 409 means this account already posted today, which is as good as posted.
-    if (!res.ok && res.status !== 409) {
-      const result = await res.json().catch(() => null)
-      throw new Error(result?.error ?? 'Couldn’t post your score. Try again.')
-    }
-    if (res.ok) saveName(name.value)
-    emit('posted')
-    await load()
-  } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Couldn’t post your score. Try again.'
-  } finally {
-    busy.value = false
-  }
-}
+watch(
+  () => props.reloadKey,
+  () => {
+    void load()
+  },
+)
 
 const secs = (ms: number) => `${Math.round(ms / 1000)}s`
 
 onMounted(() => {
   void load()
-  void checkSignIn()
   if (window.location.hash === '#leaderboard') {
     section.value?.scrollIntoView({ block: 'start' })
   }
@@ -103,15 +58,14 @@ onMounted(() => {
     <template v-else-if="eligible">
       <p v-if="signedIn === null" class="muted">Checking sign-in…</p>
       <template v-else-if="!signedIn">
-        <p>Sign in to put your score up. Playing never needs an account.</p>
-        <button class="go" type="button" :disabled="busy" @click="signIn">Sign in to post my score</button>
+        <p>Sign in to put your score on the board and unlock unlimited random games.</p>
+        <button class="go" type="button" @click="emit('signIn')">Sign in</button>
       </template>
-      <form v-else class="post" @submit.prevent="post">
-        <label for="af-name">Your name on the board</label>
-        <input id="af-name" v-model="name" :maxlength="MAX_NAME_LENGTH" autocomplete="nickname" required />
-        <button class="go" type="submit" :disabled="busy || !name.trim()">{{ busy ? 'Posting…' : 'Post my score' }}</button>
-      </form>
-      <p v-if="error" class="err" role="alert">{{ error }}</p>
+      <p v-else-if="submitting" class="muted" role="status">Submitting your score…</p>
+      <template v-else-if="submitError">
+        <p class="err" role="alert">{{ submitError }}</p>
+        <button class="go" type="button" @click="emit('retrySubmit')">Try again</button>
+      </template>
     </template>
     <p v-else class="muted">Only today’s real game goes on the board.</p>
 

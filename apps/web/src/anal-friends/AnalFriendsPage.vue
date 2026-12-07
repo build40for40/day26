@@ -4,25 +4,28 @@ import {
   billsRight,
   formatMoney,
   gameLabel,
-  isArchiveDate,
   gamePoints,
   generateGame,
+  generateRandomAnalFriendsGame,
+  isArchiveDate,
   londonDate,
   londonDateLabel,
   parseMoney,
-  shareText,
   pointsPerBill,
-  TIMERS,
   ROUNDS_PER_GAME,
+  shareText,
+  TIMERS,
   VENUES,
+  type AnalFriendsScoreSubmission,
+  type DailyGame,
 } from '@day26/shared'
-import AnalFriendsArchive from './AnalFriendsArchive.vue'
 import AnalFriendsLeaderboard from './AnalFriendsLeaderboard.vue'
 import BillReceipt from './BillReceipt.vue'
 import PixelFriend from './PixelFriend.vue'
 import ReactingFriend, { type Reaction } from './ReactingFriend.vue'
 import type { Mood } from './sprite'
 import { getAuth, returnToCurrentPage } from '../flash/auth'
+import { savedName, saveName } from '../flash/storage'
 import {
   addUnlocks,
   currentStreak,
@@ -39,7 +42,7 @@ import {
   type DayState,
 } from './storage'
 
-// ?play=2026-12-01 plays an archive game (£1 each, unlocked below). In dev, ?date=2027-01-15 plays any day's game.
+// ?play=2026-12-01 plays an archive game. In dev, ?date=2027-01-15 plays any day's game.
 const params = new URLSearchParams(location.search)
 const today = londonDate()
 const playDate = params.get('play')
@@ -47,7 +50,7 @@ const archive = isArchiveDate(playDate, today) ? playDate : null
 const devDate = import.meta.env.DEV ? params.get('date') : null
 const date = archive ?? (devDate && /^\d{4}-\d{2}-\d{2}$/.test(devDate) ? devDate : today)
 const variant = archive ? '' : loadVariant(date)
-const game = generateGame(date, variant)
+const dailyGame = generateGame(date, variant)
 const money = (x: number) => formatMoney(x)
 const home = import.meta.env.BASE_URL
 
@@ -55,6 +58,94 @@ const state = reactive<DayState>(loadDay(date) ?? { results: [], reviewing: fals
 const save = () => saveDay(date, state)
 const stats = ref(loadStats())
 const streak = computed(() => currentStreak(stats.value, date))
+
+// Signed-in players can play unlimited random games after today's set daily puzzle, without touching daily state.
+const replayGame = ref<DailyGame | null>(null)
+const replayState = reactive<DayState>({ results: [], reviewing: false, timer: loadTimerChoice() })
+const isReplay = computed(() => replayGame.value !== null)
+const activeGame = computed(() => replayGame.value ?? dailyGame)
+const activeState = computed(() => (isReplay.value ? replayState : state))
+const saveActive = () => {
+  if (!isReplay.value) save()
+}
+
+// Auth state & automatic leaderboard submission for today's set daily puzzle.
+const signedIn = ref<boolean | null>(null)
+const signingIn = ref(false)
+const signInError = ref('')
+const submittingScore = ref(false)
+const submitError = ref('')
+const boardReload = ref(0)
+const dailyEligible = computed(() => !archive && !variant && date === today && state.results.length >= ROUNDS_PER_GAME)
+
+async function autoSubmitDailyScore() {
+  if (submittingScore.value || state.posted || !dailyEligible.value) return
+  submittingScore.value = true
+  submitError.value = ''
+  try {
+    const auth = await getAuth()
+    const user = auth.getUser() as { id: string; firstName?: string | null; lastName?: string | null } | null
+    if (!user) {
+      signedIn.value = false
+      return
+    }
+    const token = await auth.getAccessToken()
+    const stored = savedName().trim()
+    const fromUser = [user.firstName, user.lastName].filter(Boolean).join(' ').trim()
+    const name = stored || fromUser || 'Player'
+    const body: AnalFriendsScoreSubmission = {
+      date,
+      name,
+      timer: dayTimer(state),
+      results: state.results,
+    }
+    const res = await fetch(`${home}api/anal-friends/scores`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify(body),
+    })
+    if (res.status === 401) {
+      signedIn.value = false
+      return
+    }
+    // 409 means this account already posted today, which counts as on the board.
+    if (!res.ok && res.status !== 409) {
+      const result = await res.json().catch(() => null)
+      throw new Error(result?.error ?? 'Couldn’t post your score. Try again.')
+    }
+    if (res.ok && !stored) saveName(name)
+    state.posted = true
+    save()
+    boardReload.value++
+  } catch (e) {
+    submitError.value = e instanceof Error ? e.message : 'Couldn’t post your score. Try again.'
+  } finally {
+    submittingScore.value = false
+  }
+}
+
+async function signIn(hash = '') {
+  if (signingIn.value) return
+  signingIn.value = true
+  signInError.value = ''
+  try {
+    await (await getAuth()).signIn({ state: { returnTo: returnToCurrentPage(hash) } })
+  } catch {
+    signInError.value = 'Sign-in isn’t loading. Try again.'
+  } finally {
+    signingIn.value = false
+  }
+}
+
+watch(
+  [signedIn, dailyEligible],
+  ([isSignedIn, eligible]) => {
+    if (isSignedIn && eligible && !state.posted) {
+      void autoSubmitDailyScore()
+    }
+  },
+  { immediate: true },
+)
 
 // An archive game stays locked until it's paid for. Back from Stripe, ?paid= is checked with the Worker first.
 const paidSession = archive ? params.get('paid') : null
@@ -86,30 +177,35 @@ async function confirmPayment() {
   }
 }
 const signInToUnlock = async () => (await getAuth()).signIn({ state: { returnTo: returnToCurrentPage() } })
-onMounted(() => {
+onMounted(async () => {
   if (locked.value) void confirmPayment()
+  try {
+    signedIn.value = (await getAuth()).getUser() !== null
+  } catch {
+    signedIn.value = false
+  }
 })
 
 const phase = computed(() => {
   if (locked.value) return 'locked'
-  if (state.reviewing) return 'review'
-  if (state.results.length >= ROUNDS_PER_GAME) return 'done'
-  return state.roundStartedAt ? 'play' : 'intro'
+  if (activeState.value.reviewing) return 'review'
+  if (activeState.value.results.length >= ROUNDS_PER_GAME) return 'done'
+  return activeState.value.roundStartedAt ? 'play' : 'intro'
 })
-const index = computed(() => Math.min(state.reviewing ? state.results.length - 1 : state.results.length, ROUNDS_PER_GAME - 1))
-const round = computed(() => game.rounds[index.value]!)
+const index = computed(() => Math.min(activeState.value.reviewing ? activeState.value.results.length - 1 : activeState.value.results.length, ROUNDS_PER_GAME - 1))
+const round = computed(() => activeGame.value.rounds[index.value]!)
 const venue = computed(() => VENUES[round.value.venue])
-const isRight = (i: number) => state.results[i]?.answer === game.rounds[i]?.answer
-const score = computed(() => billsRight(game, state.results))
-const timer = computed(() => dayTimer(state))
+const isRight = (i: number) => activeState.value.results[i]?.answer === activeGame.value.rounds[i]?.answer
+const score = computed(() => billsRight(activeGame.value, activeState.value.results))
+const timer = computed(() => dayTimer(activeState.value))
 const timed = computed(() => timer.value > 0)
-const points = computed(() => gamePoints(game, state.results, timer.value))
+const points = computed(() => gamePoints(activeGame.value, activeState.value.results, timer.value))
 function chooseTimer(seconds: number) {
-  if (state.results.length) return
-  state.timer = seconds
-  state.timed = undefined
+  if (activeState.value.results.length) return
+  activeState.value.timer = seconds
+  activeState.value.timed = undefined
   saveTimerChoice(seconds)
-  save()
+  saveActive()
 }
 const timerBlurb = computed(() => {
   const p = pointsPerBill(timer.value)
@@ -123,11 +219,6 @@ const storyLines = computed(() => {
   const re = new RegExp(`\\b(${names.join('|')})\\b`, 'g')
   return round.value.story.map((line) => line.split(re).map((text) => ({ text, name: names.includes(text) })))
 })
-
-function markPosted() {
-  state.posted = true
-  save()
-}
 
 // Testing: five quick taps on the hidden spot under the total, or anywhere along the bottom of the score card, serve a new game.
 let taps = 0
@@ -146,7 +237,7 @@ const now = ref(Date.now())
 let tick: number | undefined
 onMounted(() => (tick = window.setInterval(() => (now.value = Date.now()), 200)))
 onBeforeUnmount(() => window.clearInterval(tick))
-const elapsed = computed(() => (state.roundStartedAt ? (now.value - state.roundStartedAt) / 1000 : 0))
+const elapsed = computed(() => (activeState.value.roundStartedAt ? (now.value - activeState.value.roundStartedAt) / 1000 : 0))
 const left = computed(() => Math.max(0, timer.value - elapsed.value))
 const low = computed(() => left.value <= Math.min(10, timer.value / 3))
 // Immediate, so coming back to a bill whose time already ran out counts it as timed out.
@@ -163,12 +254,12 @@ const error = ref('')
 const input = ref<HTMLInputElement | null>(null)
 
 function startRound() {
-  state.reviewing = false
-  state.roundStartedAt = Date.now()
+  activeState.value.reviewing = false
+  activeState.value.roundStartedAt = Date.now()
   now.value = Date.now()
   draft.value = ''
   error.value = ''
-  save()
+  saveActive()
   window.scrollTo({ top: 0 })
   nextTick(() => input.value?.focus())
 }
@@ -176,12 +267,14 @@ function startRound() {
 function finish(answer: number | null) {
   if (phase.value !== 'play') return
   const seconds = Math.round(elapsed.value * 10) / 10
-  state.results.push({ answer, seconds: timed.value ? Math.min(timer.value, seconds) : seconds })
-  state.roundStartedAt = undefined
-  state.reviewing = true
-  // Archive games don't touch the streak: that's for playing every day.
-  if (state.results.length === ROUNDS_PER_GAME && !archive) stats.value = recordResult(date, score.value === ROUNDS_PER_GAME)
-  save()
+  activeState.value.results.push({ answer, seconds: timed.value ? Math.min(timer.value, seconds) : seconds })
+  activeState.value.roundStartedAt = undefined
+  activeState.value.reviewing = true
+  // Archive and random replay games don't touch the daily streak.
+  if (activeState.value.results.length === ROUNDS_PER_GAME && !archive && !isReplay.value) {
+    stats.value = recordResult(date, score.value === ROUNDS_PER_GAME)
+  }
+  saveActive()
   input.value?.blur()
   window.scrollTo({ top: 0 })
 }
@@ -196,11 +289,37 @@ function submit() {
 }
 
 function next() {
-  if (state.results.length >= ROUNDS_PER_GAME) {
-    state.reviewing = false
-    save()
+  if (activeState.value.results.length >= ROUNDS_PER_GAME) {
+    activeState.value.reviewing = false
+    saveActive()
     window.scrollTo({ top: 0 })
   } else startRound()
+}
+
+function startReplay() {
+  replayGame.value = generateRandomAnalFriendsGame()
+  replayState.results = []
+  replayState.reviewing = false
+  replayState.roundStartedAt = undefined
+  replayState.timer = loadTimerChoice()
+  replayState.timed = undefined
+  replayState.posted = undefined
+  copied.value = ''
+  startRound()
+}
+
+function handlePlayAgain() {
+  if (signedIn.value) {
+    startReplay()
+  } else {
+    void signIn()
+  }
+}
+
+function backToDailyResults() {
+  replayGame.value = null
+  copied.value = ''
+  window.scrollTo({ top: 0 })
 }
 
 // Moods: everyone waits during a bill, then cheers or sulks.
@@ -218,19 +337,19 @@ function delayOf(i: number): number {
   return i === t ? 0 : 140 + ((i - t + round.value.friends.length) % round.value.friends.length) * 90
 }
 const reacting = computed(() => (phase.value === 'review' ? (isRight(index.value) ? 'cheer' : 'doh') : ''))
-const last = computed(() => state.results[index.value])
+const last = computed(() => activeState.value.results[index.value])
 const reviewTitle = computed(() => {
   if (!last.value) return ''
   if (isRight(index.value)) return pick(['Spot on!', 'Nailed it.', 'Bill settled!', 'Human calculator.'])
   return last.value.answer === null ? 'Time’s up!' : 'Not quite.'
 })
 function pick(a: string[]) {
-  return a[(index.value + game.number) % a.length]!
+  return a[Math.abs(index.value + activeGame.value.number) % a.length]!
 }
 
 // The end.
-const share = computed(() => shareText(game, state.results, timer.value))
-const totalSeconds = computed(() => Math.round(state.results.reduce((a, r) => a + r.seconds, 0)))
+const share = computed(() => shareText(activeGame.value, activeState.value.results, timer.value))
+const totalSeconds = computed(() => Math.round(activeState.value.results.reduce((a, r) => a + r.seconds, 0)))
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 const verdict = computed(() => {
   const s = score.value
@@ -261,17 +380,21 @@ const untilNext = computed(() => {
   <div class="af">
     <header class="top">
       <div class="bar">
-        <a v-if="archive" class="back" :href="`${home}anal-friends/`">← Today’s bills</a>
+        <button v-if="isReplay" class="back back-btn" type="button" @click="backToDailyResults">← Today’s results</button>
+        <a v-else-if="archive" class="back" :href="`${home}anal-friends/`">← Today’s bills</a>
         <a v-else class="back" :href="home">← Rusty mental maths</a>
         <span v-if="streak" class="streak">🔥 {{ streak }}</span>
       </div>
       <h1 v-if="phase === 'intro' || phase === 'done'">Anal<br />Friends</h1>
-      <p class="sub">{{ gameLabel(game.number) }} · <template v-if="archive">From the archive</template><template v-else>{{ londonDateLabel(date) }} · London</template></p>
+      <p class="sub">
+        <template v-if="isReplay">Random game · London</template>
+        <template v-else>{{ gameLabel(activeGame.number) }} · <template v-if="archive">From the archive</template><template v-else>{{ londonDateLabel(date) }} · London</template></template>
+      </p>
       <ol class="pips" aria-label="Progress">
         <li
-          v-for="(r, i) in game.rounds"
+          v-for="(r, i) in activeGame.rounds"
           :key="i"
-          :class="{ now: i === state.results.length && phase === 'play', right: i < state.results.length && isRight(i), wrong: i < state.results.length && !isRight(i) }"
+          :class="{ now: i === activeState.results.length && phase === 'play', right: i < activeState.results.length && isRight(i), wrong: i < activeState.results.length && !isRight(i) }"
         >
           <span>{{ VENUES[r.venue].emoji }}</span>
         </li>
@@ -308,7 +431,7 @@ const untilNext = computed(() => {
           <li>Five new bills every midnight UK time. Same ones for everyone.</li>
         </ul>
       </div>
-      <fieldset class="timers" :disabled="state.results.length > 0">
+      <fieldset class="timers" :disabled="activeState.results.length > 0">
         <legend>⏱ Timer</legend>
         <div class="timer-btns">
           <button
@@ -325,9 +448,9 @@ const untilNext = computed(() => {
         </div>
         <p class="timer-blurb">{{ timerBlurb }}</p>
       </fieldset>
-      <p class="tonight">{{ archive ? 'The bills:' : 'Today:' }} <span v-for="(r, i) in game.rounds" :key="i">{{ VENUES[r.venue].emoji }} {{ VENUES[r.venue].name }}<template v-if="i < game.rounds.length - 1">, </template></span></p>
+      <p class="tonight">{{ archive ? 'The bills:' : 'Today:' }} <span v-for="(r, i) in activeGame.rounds" :key="i">{{ VENUES[r.venue].emoji }} {{ VENUES[r.venue].name }}<template v-if="i < activeGame.rounds.length - 1">, </template></span></p>
       <button class="go" type="button" @click="startRound">
-        {{ state.results.length ? `Next bill (${state.results.length + 1}/${ROUNDS_PER_GAME})` : 'Start' }}
+        {{ activeState.results.length ? `Next bill (${activeState.results.length + 1}/${ROUNDS_PER_GAME})` : 'Start' }}
       </button>
       <p class="hint">The clock only runs while a bill is on screen.</p>
     </section>
@@ -372,11 +495,11 @@ const untilNext = computed(() => {
           <p v-for="(w, i) in round.working" :key="i">{{ w }}</p>
         </div>
         <button class="go" type="button" @click="next">
-          {{ state.results.length >= ROUNDS_PER_GAME ? 'See your score' : `Next bill (${state.results.length + 1}/${ROUNDS_PER_GAME})` }}
+          {{ activeState.results.length >= ROUNDS_PER_GAME ? 'See your score' : `Next bill (${activeState.results.length + 1}/${ROUNDS_PER_GAME})` }}
         </button>
       </template>
 
-      <BillReceipt :round="round" :date="date" :index="index" @secret="secretTap" />
+      <BillReceipt :round="round" :date="isReplay ? today : date" :index="index" @secret="secretTap" />
 
       <form v-if="phase === 'play'" class="ask" @submit.prevent="submit">
         <label for="answer">{{ round.question }}</label>
@@ -397,17 +520,23 @@ const untilNext = computed(() => {
         <h2>{{ score }} out of {{ ROUNDS_PER_GAME }} bills right</h2>
         <p class="points">{{ points }} points<small v-if="timed">⏱ On the {{ timer }} second clock, {{ pointsPerBill(timer) }} a bill</small></p>
         <p>{{ verdict }}</p>
-        <div v-for="(r, i) in game.rounds" :key="i" class="res-row" :class="isRight(i) ? 'good' : 'bad'">
+        <div v-for="(r, i) in activeGame.rounds" :key="i" class="res-row" :class="isRight(i) ? 'good' : 'bad'">
           <span class="res-name"
             ><PixelFriend class="mini" :look="(r.friends[r.target] ?? r.friends[0]!).look" :mood="isRight(i) ? 'happy' : 'sad'" :pose="isRight(i) ? 'up' : 'rest'" />
             {{ VENUES[r.venue].emoji }} {{ r.place }}</span
           >
           <span class="res-q">{{ r.question }} {{ money(r.answer) }}</span>
-          <span v-if="!isRight(i)" class="res-you">{{ state.results[i]?.answer == null ? 'Ran out of time' : `You said ${money(state.results[i]!.answer!)}` }}</span>
+          <span v-if="!isRight(i)" class="res-you">{{ activeState.results[i]?.answer == null ? 'Ran out of time' : `You said ${money(activeState.results[i]!.answer!)}` }}</span>
         </div>
         <p class="time">Total thinking time {{ clock(totalSeconds) }}</p>
+        <button class="go" type="button" :disabled="signingIn || signedIn === null" @click="handlePlayAgain">
+          {{ signingIn ? 'Opening sign-in…' : 'Play again' }}
+        </button>
+        <p v-if="signedIn === false" class="play-again-note">Sign in to submit today’s score &amp; play unlimited random games.</p>
+        <p v-if="signInError" class="err" role="alert">{{ signInError }}</p>
+        <button v-if="isReplay" class="go secondary" type="button" @click="backToDailyResults">Today’s results &amp; leaderboard</button>
         <textarea id="share-text" class="share" readonly :value="share" aria-label="Share text"></textarea>
-        <button class="go" type="button" @click="copy">Copy result</button>
+        <button class="go secondary" type="button" @click="copy">Copy result</button>
         <p class="copied" aria-live="polite">{{ copied }}</p>
         <dl class="stats">
           <div><dt>Played</dt><dd>{{ stats.played }}</dd></div>
@@ -415,19 +544,24 @@ const untilNext = computed(() => {
           <div><dt>Streak</dt><dd>{{ streak }}</dd></div>
           <div><dt>Best</dt><dd>{{ stats.best }}</dd></div>
         </dl>
-        <p class="next">{{ archive ? 'Archive games don’t count towards your streak.' : '' }} New bills in {{ untilNext }} (midnight UK time).</p>
+        <p class="next">
+          {{ isReplay ? 'Random games don’t count towards your streak or today’s leaderboard.' : archive ? 'Archive games don’t count towards your streak.' : '' }}
+          New bills in {{ untilNext }} (midnight UK time).
+        </p>
         <button class="secret" type="button" tabindex="-1" aria-hidden="true" @click="secretTap"></button>
       </div>
       <AnalFriendsLeaderboard
-        v-if="!archive"
+        v-if="!archive && !isReplay"
         :date="date"
-        :timer="timer"
-        :results="state.results"
+        :eligible="!variant && date === today"
         :posted="!!state.posted"
-        :test-game="!!variant"
-        @posted="markPosted"
+        :signed-in="signedIn"
+        :submitting="submittingScore"
+        :submit-error="submitError"
+        :reload-key="boardReload"
+        @sign-in="signIn('#leaderboard')"
+        @retry-submit="autoSubmitDailyScore"
       />
-      <AnalFriendsArchive :today="today" :current="date" />
     </section>
   </div>
 </template>
@@ -511,6 +645,13 @@ p {
 .back {
   color: var(--muted);
   text-decoration: none;
+}
+.back-btn {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
 }
 .streak {
   color: var(--mustard);
@@ -693,6 +834,20 @@ p {
   font-size: 13px;
   box-shadow: 4px 4px 0 var(--line);
   cursor: pointer;
+}
+.go.secondary {
+  background: var(--wall-2);
+  color: var(--ink);
+}
+.go:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.play-again-note {
+  margin-top: 8px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 18px;
 }
 a.go {
   display: grid;
