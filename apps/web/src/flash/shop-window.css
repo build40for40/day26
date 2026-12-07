@@ -101,7 +101,11 @@ form button { margin-top: .65rem; }
   justify-content: flex-end;
   margin: .8rem 0 0;
 }
-.flash img { order: 1; width: min(47%, 185px); height: auto; }
+.flash-portrait {
+  position: relative;
+  flex: 0 0 min(52%, 205px);
+}
+.flash-portrait img { display: block; width: 100%; height: auto; }
 .flash figcaption { max-width: 12rem; font-style: italic; color: #f4d7a6; }
 .result.posted {
   background: #f3dcb5;
@@ -126,8 +130,8 @@ header { position: relative; }
   min-height: 5.75rem;
 }
 
-.flash.at-play img {
-  width: 4.5rem;
+.flash.at-play .flash-portrait {
+  flex-basis: 4.5rem;
 }
 
 .flash.peek img { animation: lean-in 240ms ease-out both; }
