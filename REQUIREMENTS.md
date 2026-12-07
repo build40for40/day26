@@ -18,7 +18,8 @@ Day 26, Rusty mental maths. A web app on phones, with three MVP games. Answers m
 - **Home:** one screen that lists the three games and opens each.
 - **Fresh daily:** each game has a new daily game, the same for everyone like Wordle. It's picked from the date (Europe/London), so every player gets the same numbers with no server needed to hand them out.
 - **Scores:** a shared daily leaderboard. The player enters a name, with no account, and their score is posted. This needs Worker code and the app's own store (never the site's `40for40` D1).
-- **Open:** how to stop made up scores, since the hold time is measured in the browser, and how the leaderboard handles a repeat player on the same day.
+- **Made up scores:** the hold time is measured in the browser, so the Worker rejects times under a plausible minimum. This won't stop a determined cheater, and that's accepted for a community game.
+- **Repeat players:** only a player's first game of the day counts.
 - **Out of scope:** accounts, built-in chat, investment or donations, translations, and the DIY "will it fit?" game (the stretch goal).
 
 ## 1. Pub game
