@@ -15,6 +15,7 @@ export function fakeApi(): Plugin {
     { date: londonDate(), playerId: 'fake-0001', name: 'Priya', billsRight: 4, points: 800, timer: 30, totalMs: 71000 },
     { date: londonDate(), playerId: 'fake-0002', name: 'Ben', billsRight: 3, points: 900, timer: 15, totalMs: 52000 },
   ]
+  const archiveUnlocks = new Set<string>()
   return {
     name: 'day26-fake-api',
     apply: 'serve',
@@ -46,6 +47,26 @@ export function fakeApi(): Plugin {
             } catch {
               return send(400, { error: 'Could not verify today’s shift.' })
             }
+          })
+          return
+        }
+        // The archive: checkout skips Stripe and comes straight back as paid.
+        if (url.pathname.startsWith('/anal-friends/archive/')) {
+          if (req.headers.authorization !== 'Bearer fake-token') return send(401, { error: 'Sign in to buy old bills.' })
+          if (req.method === 'GET' && url.pathname === '/anal-friends/archive/unlocks') return send(200, { dates: [...archiveUnlocks] })
+          let raw = ''
+          req.on('data', (chunk) => (raw += chunk))
+          req.on('end', () => {
+            const body = JSON.parse(raw || '{}') as { date?: string; sessionId?: string }
+            if (url.pathname === '/anal-friends/archive/checkout' && body.date && body.date < londonDate()) {
+              return send(200, { url: `/day26/anal-friends/?play=${body.date}&paid=cs_fake_${body.date.replaceAll('-', '_')}` })
+            }
+            const date = body.sessionId?.match(/^cs_fake_(\d{4})_(\d{2})_(\d{2})$/)?.slice(1).join('-')
+            if (url.pathname === '/anal-friends/archive/unlocks' && date) {
+              archiveUnlocks.add(date)
+              return send(200, { date, dates: [...archiveUnlocks] })
+            }
+            return send(400, { error: 'That game isn’t in the archive.' })
           })
           return
         }

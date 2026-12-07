@@ -96,3 +96,13 @@ export function recordResult(date: string, perfect: boolean): Stats {
 export function currentStreak(s: Stats, date: string): number {
   return s.lastPlayed === date || s.lastPlayed === previousDate(date) ? s.streak : 0
 }
+
+const unlocksKey = 'day26:anal-friends:archive-unlocks'
+
+/** Archive games paid for, remembered on this device. Signing in brings back ones bought elsewhere. */
+export const loadUnlocks = (): string[] => read<string[]>(unlocksKey) ?? []
+export function addUnlocks(dates: readonly string[]): string[] {
+  const all = [...new Set([...loadUnlocks(), ...dates])].sort().reverse()
+  write(unlocksKey, all)
+  return all
+}
