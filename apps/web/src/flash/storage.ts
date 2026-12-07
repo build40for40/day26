@@ -1,6 +1,7 @@
 /** What this device remembers about the daily game. localStorage can throw, so every call is guarded. */
 export interface Attempt {
   status: 'started' | 'over' | 'done'
+  totalMs?: number
   holdMs?: number
   posted?: boolean
 }

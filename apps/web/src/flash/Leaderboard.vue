@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { formatHold } from '@day26/shared'
+import { formatTime } from '@day26/shared'
 import { fetchLeaderboard, type LeaderboardRow } from './api'
 
 const props = defineProps<{ date: string; refresh?: number }>()
@@ -30,7 +30,7 @@ defineExpose({ load })
     <ol v-else>
       <li v-for="(row, i) in rows" :key="i">
         <span>{{ row.name }}</span>
-        <strong>{{ formatHold(row.holdMs) }}</strong>
+        <strong>{{ formatTime(row.totalMs) }}</strong>
       </li>
     </ol>
   </section>

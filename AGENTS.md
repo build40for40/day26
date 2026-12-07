@@ -22,7 +22,7 @@ Source: the "Day 26 - ideation" page in Superthread, under the Day 26 page.
 
 **MVP:** three games, with the aim of playing them every day.
 1. **Pub game:** Overcooked-style drink orders with prices that get harder like Tetris, with a max backlog of orders.
-2. **Flash card game (Flash):** two very long numbers to add or subtract, visible only while a button is held. Shortest hold time wins, and you can take as long as you like to do the sum.
+2. **Flash card game (Flash):** two very long numbers to add or subtract, visible only while a button is held. Lowest total time wins (time held plus time answering).
 3. **Anal Friends:** a short daily timed bill-splitting game. Friends have conditions (fair split, one doesn't drink), like a knapsack puzzle, then you do the maths on the receipt.
 
 **Stretch:** the DIY "will it fit?" game (work out object dimensions from a few clues in a photo).
@@ -71,5 +71,5 @@ Tests sit next to their code as `*.test.ts`. Every package has `check` (type-che
 ## Flash decisions that came out of building it
 
 - One go a day per device, remembered in localStorage. Reloading mid game counts as the go, and a wrong answer leaves no score.
-- The Worker rejects times under 0.3 seconds a round and keeps a player's first score of the day (one row per player and date).
+- The score is the total of time held plus time answering, with answering capped at 60 seconds a round. The Worker rejects totals under 0.8 seconds a round and keeps a player's first score of the day (one row per player and date).
 - Add and subtract grow 3, 4, 5, 6, 6 digits across rounds 1, 2 and 5. Multiply is 3 digits by 1 or 2 digits, and divide is a 2 digit answer times a divisor from 2 to 19.
