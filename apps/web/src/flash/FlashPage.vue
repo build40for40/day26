@@ -102,12 +102,12 @@ async function post() {
 <template>
   <main>
     <p><a :href="home">All games</a></p>
-    <h1>Flash</h1>
+    <h1>Cheetah Maths</h1>
 
     <template v-if="stage === 'intro'">
       <p class="muted">Today's game, {{ dateLabel }} (London). Everyone gets the same numbers.</p>
       <div class="card">
-        <p>Hold the button to see two numbers. Let go and work out the answer.</p>
+        <p>Flash the cheetah is fast, and so are you. Hold the button to see two numbers, let go and work out the answer.</p>
         <p>Your time is how long you hold plus how long you take to answer, and every extra look adds to it. {{ ROUNDS }} rounds, lowest total wins. One wrong answer and it's over.</p>
         <p class="muted">You get one go a day.</p>
       </div>

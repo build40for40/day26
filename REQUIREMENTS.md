@@ -32,7 +32,9 @@ Overcooked-style drink orders. The player works out the total for each order fro
 - **Open:** the drinks and prices, how orders get harder, how a round is scored, whether it's timed, and how the player enters an answer.
 - Graphics take the longest here, so keep them simple for the MVP.
 
-## 2. Flash card game (Flash)
+## 2. Cheetah Maths (the flash card game)
+
+The game is themed around **Flash**, a cheetah, because cheetahs are fast and you only get a flash of the numbers. The game is called Cheetah Maths, the character is Flash, and the code folder and URL stay `flash`. **Open:** the cheetah's artwork and how it reacts to a right or wrong answer.
 
 - Two very long numbers to add or subtract. They're visible only while the player holds a button.
 - The lowest total time wins. A round's time is the time held plus the time not holding between the first look and submitting the answer (waiting between looks and working the sum out).
