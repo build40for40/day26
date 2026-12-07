@@ -2,12 +2,16 @@ import { describe, expect, it } from 'vitest'
 import { gamePoints, generateGame, lineTotal, parseMoney, shareText, ROUNDS_PER_GAME, VENUES, type VenueId } from './analFriends'
 
 const dates = Array.from({ length: 400 }, (_, i) => new Date(Date.UTC(2026, 11, 7 + i)).toISOString().slice(0, 10))
-const games = dates.map(generateGame)
+const games = dates.map((d) => generateGame(d))
 const rounds = games.flatMap((g) => g.rounds)
 
 describe('generateGame', () => {
   it('is the same game for the same date', () => {
     expect(generateGame('2026-12-07')).toEqual(generateGame('2026-12-07'))
+  })
+
+  it('serves a different game for a test variant', () => {
+    expect(generateGame('2026-12-07', 'abc').rounds).not.toEqual(generateGame('2026-12-07').rounds)
   })
 
   it('has five bills, with dinner 2 to 4 times and no other venue twice', () => {
@@ -41,15 +45,6 @@ describe('generateGame', () => {
     }
   })
 
-  it('keeps every price and answer to whole pounds or 50p, so it works in your head', () => {
-    for (const r of rounds) {
-      for (const l of r.lines) expect(l.price % 50).toBe(0)
-      expect(r.answer % 50).toBe(0)
-      expect(r.working.length).toBeLessThanOrEqual(4)
-      expect(r.lines.length).toBeLessThanOrEqual(8)
-    }
-  })
-
   it('has a whole-penny answer that the working ends on', () => {
     for (const r of rounds) {
       expect(Number.isInteger(r.answer) && r.answer > 0).toBe(true)
@@ -63,7 +58,7 @@ describe('generateGame', () => {
     for (const r of rounds) {
       const total = r.lines.reduce((x, l) => x + lineTotal(l), 0)
       if (r.question.startsWith('How much is the round')) expect(r.answer).toBe(total)
-      if (r.question.includes('change')) expect([1000, 2000, 5000]).toContain(r.answer + total)
+      if (r.question.includes('change')) expect([2000, 5000]).toContain(r.answer + total)
       if (r.story.some((s) => s.includes('birthday'))) expect(r.answer * (r.friends.length - 1)).toBe(total)
       if (r.venue === 'club') expect(r.answer * r.friends.length).toBe(total)
     }

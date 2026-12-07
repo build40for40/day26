@@ -18,16 +18,27 @@ import {
 import BillReceipt from './BillReceipt.vue'
 import PixelFriend from './PixelFriend.vue'
 import type { Mood } from './sprite'
-import { currentStreak, loadDay, loadStats, recordResult, saveDay, type DayState } from './storage'
+import {
+  currentStreak,
+  loadDay,
+  loadStats,
+  loadTimerChoice,
+  loadVariant,
+  recordResult,
+  resetForTesting,
+  saveDay,
+  saveTimerChoice,
+  type DayState,
+} from './storage'
 
 // In dev, ?date=2027-01-15 plays another day's game.
 const devDate = import.meta.env.DEV ? new URLSearchParams(location.search).get('date') : null
 const date = devDate && /^\d{4}-\d{2}-\d{2}$/.test(devDate) ? devDate : londonDate()
-const game = generateGame(date)
+const game = generateGame(date, loadVariant(date))
 const money = (x: number) => formatMoney(x)
 const home = import.meta.env.BASE_URL
 
-const state = reactive<DayState>(loadDay(date) ?? { results: [], reviewing: false })
+const state = reactive<DayState>(loadDay(date) ?? { results: [], reviewing: false, timed: loadTimerChoice() })
 const save = () => saveDay(date, state)
 const stats = ref(loadStats())
 const streak = computed(() => currentStreak(stats.value, date))
@@ -48,7 +59,20 @@ const bonusPoints = POINTS_PER_BILL * TIMER_BONUS
 function toggleTimer() {
   if (state.results.length) return
   state.timed = !state.timed
+  saveTimerChoice(state.timed)
   save()
+}
+
+// Testing: five quick taps on the hidden spot under the total (or at the bottom of the score card) serves a new game.
+let taps = 0
+let lastTap = 0
+function secretTap() {
+  const t = Date.now()
+  taps = t - lastTap < 2000 ? taps + 1 : 1
+  lastTap = t
+  if (taps < 5) return
+  resetForTesting(date)
+  location.reload()
 }
 
 // The clock: a 30 second countdown with the timer on, otherwise it just counts up.
@@ -245,7 +269,7 @@ const untilNext = computed(() => {
         </button>
       </template>
 
-      <BillReceipt :round="round" :date="date" :index="index" />
+      <BillReceipt :round="round" :date="date" :index="index" @secret="secretTap" />
 
       <form v-if="phase === 'play'" class="ask" @submit.prevent="submit">
         <label for="answer">{{ round.question }}</label>
@@ -282,6 +306,7 @@ const untilNext = computed(() => {
           <div><dt>Best</dt><dd>{{ stats.best }}</dd></div>
         </dl>
         <p class="next">New bills in {{ untilNext }} (midnight UK time).</p>
+        <button class="secret" type="button" tabindex="-1" aria-hidden="true" @click="secretTap"></button>
       </div>
     </section>
   </div>
@@ -482,6 +507,22 @@ p {
   color: var(--muted);
   font-size: 16px;
   line-height: 1.25;
+}
+.done .card {
+  position: relative;
+}
+/* The hidden reset for testing. Invisible, but it still takes taps. */
+.secret {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  opacity: 0;
+  -webkit-tap-highlight-color: transparent;
 }
 .points {
   font-family: 'Press Start 2P', ui-monospace, monospace;
