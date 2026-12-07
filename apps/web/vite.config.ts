@@ -17,6 +17,7 @@ export default defineConfig(({ mode }) => ({
         flash: page('flash/index.html'),
         pub: page('pub/index.html'),
         'anal-friends': page('anal-friends/index.html'),
+        crates: page('crates/index.html'),
       },
     },
   },
