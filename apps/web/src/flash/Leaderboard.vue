@@ -22,8 +22,9 @@ defineExpose({ load })
 </script>
 
 <template>
-  <section class="card">
+  <section class="card leaderboard">
     <h2>Today's leaderboard</h2>
+    <p class="muted">Total time · looking + answering</p>
     <p v-if="error" class="error">{{ error }} <button class="secondary" @click="load">Try again</button></p>
     <p v-else-if="rows === null" class="muted">Loading…</p>
     <p v-else-if="rows.length === 0" class="muted">Nobody yet. Be the first.</p>
@@ -37,29 +38,14 @@ defineExpose({ load })
 </template>
 
 <style scoped>
-h2 {
-  font-size: 1.1rem;
-  margin: 0 0 0.5rem;
+.leaderboard {
+  background: #0b101a;
+  border-color: #a77e48;
 }
-ol {
-  margin: 0;
-  padding-left: 1.5rem;
-}
-li {
-  padding: 0.25rem 0;
-}
-li span {
-  display: inline-block;
-  max-width: 14rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  vertical-align: bottom;
-}
-li strong {
-  float: right;
-}
-.error {
-  color: var(--bad);
-}
+h2 { margin: 0; color: var(--ink); font-size: 1.25rem; }
+ol { margin: 1rem 0 0; padding-left: 1.75rem; }
+li { padding: .55rem .1rem .55rem .35rem; border-top: 1px solid var(--line); }
+li span { display: inline-block; max-width: calc(100% - 6rem); overflow-wrap: anywhere; }
+li strong { float: right; font-variant-numeric: tabular-nums; }
+.error { color: var(--bad); }
 </style>
