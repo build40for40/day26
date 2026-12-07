@@ -1,282 +1,342 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import {
-  BADGES,
-  FACES,
-  MAX_GUESSES,
+  billsRight,
   formatMoney,
-  generateDinner,
-  lineTotal,
+  gamePoints,
+  generateGame,
   londonDate,
   londonDateLabel,
   parseMoney,
-  reactions,
-  ruleFor,
   shareText,
+  pointsPerBill,
+  TIMERS,
+  ROUNDS_PER_GAME,
+  VENUES,
 } from '@day26/shared'
+import BillReceipt from './BillReceipt.vue'
 import PixelFriend from './PixelFriend.vue'
-import Receipt from './Receipt.vue'
+import ReactingFriend, { type Reaction } from './ReactingFriend.vue'
 import type { Mood } from './sprite'
-import { currentStreak, loadDay, loadStats, recordResult, saveDay, type DayState } from './storage'
+import {
+  currentStreak,
+  dayTimer,
+  loadDay,
+  loadStats,
+  loadTimerChoice,
+  loadVariant,
+  recordResult,
+  resetForTesting,
+  saveDay,
+  saveTimerChoice,
+  type DayState,
+} from './storage'
 
-// In dev, ?date=2027-01-15 plays another day's dinner.
+// In dev, ?date=2027-01-15 plays another day's game.
 const devDate = import.meta.env.DEV ? new URLSearchParams(location.search).get('date') : null
 const date = devDate && /^\d{4}-\d{2}-\d{2}$/.test(devDate) ? devDate : londonDate()
-const dinner = generateDinner(date)
-const { city, friends, solution } = dinner
-const groups = solution.groups
-const money = (x: number) => formatMoney(x, city.money)
+const game = generateGame(date, loadVariant(date))
+const money = (x: number) => formatMoney(x)
 const home = import.meta.env.BASE_URL
 
-const fresh = (): DayState => ({ startedAt: Date.now(), guesses: [], draft: groups.map(() => ''), done: false, won: false })
-const saved = loadDay(date)
-const state = reactive<DayState>(saved && saved.draft?.length === groups.length ? saved : fresh())
-saveDay(date, state)
-watch(() => state.draft, () => saveDay(date, state), { deep: true })
+const state = reactive<DayState>(loadDay(date) ?? { results: [], reviewing: false, timer: loadTimerChoice() })
+const save = () => saveDay(date, state)
 const stats = ref(loadStats())
 const streak = computed(() => currentStreak(stats.value, date))
 
-const now = ref(Date.now())
-let tick: number | undefined
-onMounted(() => (tick = window.setInterval(() => (now.value = Date.now()), 1000)))
-onBeforeUnmount(() => window.clearInterval(tick))
-const seconds = computed(() => Math.max(0, Math.floor(((state.finishedAt ?? now.value) - state.startedAt) / 1000)))
-const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
-const londonTime = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
-const untilNext = computed(() => {
-  const [h = 0, m = 0, s = 0] = londonTime.format(now.value).split(':').map(Number)
-  const left = 86400 - (h * 3600 + m * 60 + s)
-  return `${Math.floor(left / 3600)}:${String(Math.floor((left % 3600) / 60)).padStart(2, '0')}:${String(left % 60).padStart(2, '0')}`
+const phase = computed(() => {
+  if (state.reviewing) return 'review'
+  if (state.results.length >= ROUNDS_PER_GAME) return 'done'
+  return state.roundStartedAt ? 'play' : 'intro'
+})
+const index = computed(() => Math.min(state.reviewing ? state.results.length - 1 : state.results.length, ROUNDS_PER_GAME - 1))
+const round = computed(() => game.rounds[index.value]!)
+const venue = computed(() => VENUES[round.value.venue])
+const isRight = (i: number) => state.results[i]?.answer === game.rounds[i]?.answer
+const score = computed(() => billsRight(game, state.results))
+const timer = computed(() => dayTimer(state))
+const timed = computed(() => timer.value > 0)
+const points = computed(() => gamePoints(game, state.results, timer.value))
+function chooseTimer(seconds: number) {
+  if (state.results.length) return
+  state.timer = seconds
+  state.timed = undefined
+  saveTimerChoice(seconds)
+  save()
+}
+const timerBlurb = computed(() => {
+  const p = pointsPerBill(timer.value)
+  if (!timed.value) return `No rush. ${p} points a bill, and a clock counts up so you can see how quick you were.`
+  const mood = timer.value <= 15 ? 'Absolute chaos.' : timer.value <= 30 ? 'Fun and intense.' : 'A gentle nudge.'
+  return `${mood} ${timer.value} seconds a bill, ${p} points each. Run out and it counts as wrong.`
 })
 
-// Guessing.
-const last = computed(() => state.guesses.at(-1))
-const faces = computed(() => (last.value ? reactions(dinner, last.value) : null))
-const moodOf = (i: number): Mood => {
-  const f = faces.value?.[i]
-  return f === undefined ? 'neutral' : f === 0 ? 'happy' : f > 0 ? 'mad' : 'sad'
+// Testing: five quick taps on the hidden spot under the total, or anywhere along the bottom of the score card, serve a new game.
+let taps = 0
+let lastTap = 0
+function secretTap() {
+  const t = Date.now()
+  taps = t - lastTap < 2000 ? taps + 1 : 1
+  lastTap = t
+  if (taps < 5) return
+  resetForTesting(date)
+  location.reload()
 }
-const moodWords: Record<Mood, string> = { neutral: '', happy: 'spot on', mad: 'too much', sad: 'too little' }
-const locked = computed(() => groups.map((g, gi) => state.guesses.some((gs) => gs[gi] === g.amount)))
-const parsed = computed(() => state.draft.map((t) => parseMoney(t, city.money)))
-const stillToPay = computed(
-  () => solution.total - groups.reduce((acc, g, gi) => acc + (locked.value[gi] ? g.amount : (parsed.value[gi] ?? 0)) * g.members.length, 0),
-)
-const guessNo = computed(() => Math.min(state.guesses.length + (state.done ? 0 : 1), MAX_GUESSES))
-const error = ref('')
-const bump = ref(0)
 
-const names = (list: number[]) => {
-  const n = list.map((i) => friends[i]!.name)
-  return n.length > 1 ? `${n.slice(0, -1).join(', ')} & ${n.at(-1)}` : (n[0] ?? '')
+// The clock: a 30 second countdown with the timer on, otherwise it just counts up.
+const now = ref(Date.now())
+let tick: number | undefined
+onMounted(() => (tick = window.setInterval(() => (now.value = Date.now()), 200)))
+onBeforeUnmount(() => window.clearInterval(tick))
+const elapsed = computed(() => (state.roundStartedAt ? (now.value - state.roundStartedAt) / 1000 : 0))
+const left = computed(() => Math.max(0, timer.value - elapsed.value))
+const low = computed(() => left.value <= Math.min(10, timer.value / 3))
+// Immediate, so coming back to a bill whose time already ran out counts it as timed out.
+watch(
+  left,
+  (l) => {
+    if (timed.value && phase.value === 'play' && l <= 0) finish(null)
+  },
+  { immediate: true },
+)
+
+const draft = ref('')
+const error = ref('')
+const input = ref<HTMLInputElement | null>(null)
+
+function startRound() {
+  state.reviewing = false
+  state.roundStartedAt = Date.now()
+  now.value = Date.now()
+  draft.value = ''
+  error.value = ''
+  save()
+  window.scrollTo({ top: 0 })
+  nextTick(() => input.value?.focus())
 }
-const history = (gi: number) =>
-  state.guesses.map((gs) => {
-    const a = gs[gi] ?? 0
-    return { amount: a, face: FACES[Math.sign(a - groups[gi]!.amount)] }
-  })
+
+function finish(answer: number | null) {
+  if (phase.value !== 'play') return
+  const seconds = Math.round(elapsed.value * 10) / 10
+  state.results.push({ answer, seconds: timed.value ? Math.min(timer.value, seconds) : seconds })
+  state.roundStartedAt = undefined
+  state.reviewing = true
+  if (state.results.length === ROUNDS_PER_GAME) stats.value = recordResult(date, score.value === ROUNDS_PER_GAME)
+  save()
+  input.value?.blur()
+  window.scrollTo({ top: 0 })
+}
 
 function submit() {
-  if (state.done) return
-  const guess = groups.map((g, gi) => (locked.value[gi] ? g.amount : parsed.value[gi]))
-  if (guess.some((x) => x === null || x === undefined)) {
-    error.value = 'Every box needs a number, even a wild guess.'
+  const a = parseMoney(draft.value)
+  if (a === null) {
+    error.value = 'Type an amount, like 12.50'
     return
   }
-  error.value = ''
-  const g = guess as number[]
-  state.guesses.push(g)
-  groups.forEach((gr, gi) => {
-    if (g[gi] === gr.amount) state.draft[gi] = formatMoney(gr.amount, city.money, false)
-  })
-  const won = g.every((a, gi) => a === groups[gi]!.amount)
-  if (won || state.guesses.length >= MAX_GUESSES) {
-    state.done = true
-    state.won = won
-    state.finishedAt = Date.now()
-    stats.value = recordResult(date, won)
-    nextTick(() => document.getElementById('result')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
-  }
-  saveDay(date, state)
-  bump.value++
+  finish(a)
 }
 
-// Ending.
-const share = computed(() => shareText(dinner, state.guesses, state.won, seconds.value))
+function next() {
+  if (state.results.length >= ROUNDS_PER_GAME) {
+    state.reviewing = false
+    save()
+    window.scrollTo({ top: 0 })
+  } else startRound()
+}
+
+// Moods: everyone waits during a bill, then cheers or sulks.
+const moodOf = (): Mood => (phase.value === 'review' ? (isRight(index.value) ? 'happy' : 'sad') : 'neutral')
+// Right: the whole table cheers. Wrong: whoever you were working out slams their head on the table
+// (everyone does, for a whole-table question) and the rest wince.
+function reactionOf(i: number): Reaction {
+  if (phase.value !== 'review') return 'wait'
+  if (isRight(index.value)) return 'cheer'
+  return round.value.target === -1 || i === round.value.target ? 'doh' : 'wince'
+}
+/** The person the question is about reacts first, then the others round the table. */
+function delayOf(i: number): number {
+  const t = Math.max(0, round.value.target)
+  return i === t ? 0 : 140 + ((i - t + round.value.friends.length) % round.value.friends.length) * 90
+}
+const reacting = computed(() => (phase.value === 'review' ? (isRight(index.value) ? 'cheer' : 'doh') : ''))
+const last = computed(() => state.results[index.value])
+const reviewTitle = computed(() => {
+  if (!last.value) return ''
+  if (isRight(index.value)) return pick(['Spot on!', 'Nailed it.', 'Bill settled!', 'Human calculator.'])
+  return last.value.answer === null ? 'Time’s up!' : 'Not quite.'
+})
+function pick(a: string[]) {
+  return a[(index.value + game.number) % a.length]!
+}
+
+// The end.
+const share = computed(() => shareText(game, state.results, timer.value))
+const totalSeconds = computed(() => Math.round(state.results.reduce((a, r) => a + r.seconds, 0)))
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+const verdict = computed(() => {
+  const s = score.value
+  if (s === 5) return 'Five for five. Your friends want you to do every bill forever now.'
+  if (s === 4) return 'Four out of five. One friend is sending you a passive aggressive bank transfer.'
+  if (s >= 2) return 'Some happy friends, some sulking ones. The maths muscle is waking up.'
+  return 'Rough night. Your friends are paying by card from now on.'
+})
 const copied = ref('')
 async function copy() {
   try {
     await navigator.clipboard.writeText(share.value)
     copied.value = 'Copied. Go and gloat.'
   } catch {
-    const box = document.getElementById('share-text') as HTMLTextAreaElement | null
-    box?.select()
+    ;(document.getElementById('share-text') as HTMLTextAreaElement | null)?.select()
     copied.value = 'Selected. Copy it from there.'
   }
 }
-
-// The friend sheet.
-const open = ref<number | null>(null)
-const openFriend = computed(() => (open.value === null ? null : friends[open.value]!))
-const ordered = (i: number) => dinner.items.filter((it) => it.owner === i)
-const badgeOf = (i: number) => {
-  const f = friends[i]!
-  return f.coveredBy !== undefined ? { emoji: '🤷', name: 'Easy-going, covered' } : BADGES[f.badge]
-}
-const onKey = (e: KeyboardEvent) => {
-  if (e.key === 'Escape') open.value = null
-}
-onMounted(() => window.addEventListener('keydown', onKey))
-onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
+const londonTime = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
+const untilNext = computed(() => {
+  const [h = 0, m = 0, s = 0] = londonTime.format(now.value).split(':').map(Number)
+  const secs = 86400 - (h * 3600 + m * 60 + s)
+  return `${Math.floor(secs / 3600)}:${String(Math.floor((secs % 3600) / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`
+})
 </script>
 
 <template>
   <div class="af">
     <header class="top">
-      <a class="back" :href="home">← Rusty mental maths</a>
-      <h1>Anal<br />Friends</h1>
-      <p class="sub">#{{ dinner.number }} · {{ londonDateLabel(date) }} · {{ city.flag }} {{ city.name }}</p>
-      <div class="chips">
-        <span>⏱ {{ clock(seconds) }}</span>
-        <span>Guess {{ guessNo }}/{{ MAX_GUESSES }}</span>
-        <span v-if="streak">🔥 {{ streak }} day streak</span>
+      <div class="bar">
+        <a class="back" :href="home">← Rusty mental maths</a>
+        <span v-if="streak" class="streak">🔥 {{ streak }}</span>
       </div>
+      <h1 v-if="phase === 'intro' || phase === 'done'">Anal<br />Friends</h1>
+      <p class="sub">#{{ game.number }} · {{ londonDateLabel(date) }} · London</p>
+      <ol class="pips" aria-label="Progress">
+        <li
+          v-for="(r, i) in game.rounds"
+          :key="i"
+          :class="{ now: i === state.results.length && phase === 'play', right: i < state.results.length && isRight(i), wrong: i < state.results.length && !isRight(i) }"
+        >
+          <span>{{ VENUES[r.venue].emoji }}</span>
+        </li>
+      </ol>
     </header>
 
-    <section class="table" :class="`n${friends.length}`" aria-label="The table">
-      <button v-for="(f, i) in friends" :key="i" class="seat" :class="moodOf(i)" type="button" @click="open = i">
-        <span class="sit">
-          <PixelFriend :key="`${i}-${bump}`" class="sprite" :look="f.look" :mood="moodOf(i)" :party="f.badge === 'birthday'" />
-          <span class="plank" aria-hidden="true"></span>
-        </span>
-        <span class="nm">{{ f.name }}</span>
-        <span class="bd" :title="badgeOf(i).name">{{ badgeOf(i).emoji }}</span>
-        <span class="rx">{{ faces ? `${FACES[faces[i] ?? 0]} ${moodWords[moodOf(i)]}` : '' }}</span>
-      </button>
-    </section>
-    <p class="tap">Tap a friend to see how they pay.</p>
-
-    <div class="cols">
-      <div class="left">
-        <details class="card" :open="!state.guesses.length">
-          <summary>How to play</summary>
-          <ul>
-            <li>Work out what every friend owes. Tap a friend to read their rule.</li>
-            <li>Friends who owe the same share a box, so you type one amount per box.</li>
-            <li>{{ MAX_GUESSES }} guesses. 😊 spot on, 😠 you overcharged them, 😢 you undercharged them. Faces don't say by how much.</li>
-            <li>Same dinner for everyone. A new one turns up at midnight UK time.</li>
-          </ul>
-        </details>
-        <section class="card">
-          <h2>How bills work in {{ city.name }}</h2>
-          <ul>
-            <li v-for="(line, i) in city.howBills(dinner.setup)" :key="i">{{ line }}</li>
-          </ul>
-          <p class="trick">💡 {{ city.shortcut(dinner.setup) }}</p>
-          <h3>Who pays what</h3>
-          <ul>
-            <li>Anyone with a rule pays their bit first. Tap them to see it.</li>
-            <li>Food for the table is split between everyone at the table, birthday included.</li>
-            <li>Whatever's left is split evenly by the 🤷 easy-going lot, plus anyone whose rule says they join in.</li>
-          </ul>
-        </section>
-        <Receipt :dinner="dinner" />
-      </div>
-
-      <div class="right">
-        <form v-if="!state.done" class="card pay" @submit.prevent="submit">
-          <h2>Who owes what?</h2>
-          <div v-for="(g, gi) in groups" :key="gi" class="group" :class="{ locked: locked[gi] }">
-            <div class="faces">
-              <PixelFriend v-for="i in g.members" :key="i" :look="friends[i]!.look" :mood="moodOf(i)" :party="false" />
-            </div>
-            <label :for="`g${gi}`">
-              {{ names(g.members) }}<span v-if="g.members.length > 1"> pay</span><span v-else> pays</span>
-              <span v-if="g.members.length > 1" class="each"> each</span>
-            </label>
-            <div class="field">
-              <span class="cur">{{ city.money.symbol }}</span>
-              <input
-                :id="`g${gi}`"
-                v-model="state.draft[gi]"
-                inputmode="decimal"
-                autocomplete="off"
-                placeholder="0.00"
-                :disabled="locked[gi]"
-                :aria-label="`What ${names(g.members)} owe`"
-              />
-              <span v-if="locked[gi]" class="tick">✓</span>
-            </div>
-            <ol v-if="state.guesses.length" class="hist">
-              <li v-for="(h, k) in history(gi)" :key="k">{{ h.face }} {{ money(h.amount) }}</li>
-            </ol>
-          </div>
-          <p v-if="solution.zeroes.length" class="zero">
-            <span v-for="i in solution.zeroes" :key="i">{{ badgeOf(i).emoji }} {{ friends[i]!.name }} pays nothing tonight. </span>
-          </p>
-          <p class="owing" :class="{ ok: stillToPay === 0, over: stillToPay < 0 }">
-            <template v-if="stillToPay > 0">Still to pay: {{ money(stillToPay) }}</template>
-            <template v-else-if="stillToPay < 0">Over by {{ money(-stillToPay) }}</template>
-            <template v-else>Adds up to the bill ✓</template>
-            <small> of {{ money(solution.total) }}</small>
-          </p>
-          <p v-if="error" class="err" role="alert">{{ error }}</p>
-          <button class="go" type="submit">Settle up ({{ guessNo }}/{{ MAX_GUESSES }})</button>
-        </form>
-
-        <section v-else id="result" class="card result">
-          <h2>{{ state.won ? 'Bill settled!' : 'Security has been called' }}</h2>
-          <p v-if="state.won">
-            {{ state.guesses.length === 1 ? 'First go. Show off.' : `Done in ${state.guesses.length} guesses and ${clock(seconds)}.` }} Everyone's still friends.
-          </p>
-          <p v-else>Five goes and the table's still arguing. The working's below, no judgement.</p>
-          <textarea id="share-text" class="share" readonly :value="share" :rows="share.split('\n').length" aria-label="Share text"></textarea>
-          <button class="go" type="button" @click="copy">Copy result</button>
-          <p class="copied" aria-live="polite">{{ copied }}</p>
-          <dl class="stats">
-            <div><dt>Played</dt><dd>{{ stats.played }}</dd></div>
-            <div><dt>Won</dt><dd>{{ stats.played ? Math.round((stats.wins / stats.played) * 100) : 0 }}%</dd></div>
-            <div><dt>Streak</dt><dd>{{ streak }}</dd></div>
-            <div><dt>Best</dt><dd>{{ stats.best }}</dd></div>
-          </dl>
-          <p class="next">Next dinner in {{ untilNext }} (midnight UK time).</p>
-        </section>
-
-        <section v-if="state.done" class="workings" aria-label="The working">
-          <h2>The working</h2>
-          <div v-for="(s, i) in solution.steps" :key="i" class="step">
-            <h3>{{ s.title }}</h3>
-            <p v-for="(l, j) in s.lines" :key="j">{{ l }}</p>
-            <p v-if="s.result" class="res">{{ s.result }}</p>
-          </div>
-        </section>
-      </div>
-    </div>
-
-    <div v-if="openFriend && open !== null" class="sheet" role="dialog" aria-modal="true" :aria-label="openFriend.name" @click.self="open = null">
-      <div class="sheet-card">
-        <button class="x" type="button" aria-label="Close" @click="open = null">×</button>
-        <div class="sheet-head">
-          <PixelFriend class="big" :look="openFriend.look" :mood="moodOf(open)" :party="openFriend.badge === 'birthday'" />
-          <div>
-            <h2>{{ openFriend.name }}</h2>
-            <p class="badge">{{ badgeOf(open).emoji }} {{ badgeOf(open).name }}</p>
-            <p v-if="openFriend.veg" class="diet">🌱 Veggie (only changes what they ordered)</p>
-          </div>
-        </div>
-        <h3>The rule</h3>
-        <p>{{ ruleFor(dinner, open) }}</p>
-        <h3>Why</h3>
-        <p>{{ openFriend.reason }}</p>
-        <h3>Ordered</h3>
-        <ul class="ordered">
-          <li v-for="(it, k) in ordered(open)" :key="k">
-            <span>{{ it.qty > 1 ? `${it.qty} × ` : '' }}{{ it.name }}</span>
-            <span>{{ it.price ? money(lineTotal(it)) : 'free' }}</span>
-          </li>
+    <!-- Before the first bill. -->
+    <section v-if="phase === 'intro'" class="intro">
+      <div class="card">
+        <h2>Five bills. One answer each.</h2>
+        <ul>
+          <li>Every friend has a quirk, and it changes what everyone else pays. Read the story first.</li>
+          <li>Work out what one person owes, from that receipt only.</li>
+          <li>Get it right and the table cheers. Get it wrong and they're gutted.</li>
+          <li>Five new bills every midnight UK time. Same ones for everyone.</li>
         </ul>
       </div>
-    </div>
+      <fieldset class="timers" :disabled="state.results.length > 0">
+        <legend>⏱ Timer</legend>
+        <div class="timer-btns">
+          <button
+            v-for="t in TIMERS"
+            :key="t.seconds"
+            type="button"
+            :aria-pressed="timer === t.seconds"
+            @click="chooseTimer(t.seconds)"
+          >
+            <strong>{{ t.seconds ? `${t.seconds}s` : 'Off' }}</strong>
+            <small>{{ t.points }}</small>
+          </button>
+        </div>
+        <p class="timer-blurb">{{ timerBlurb }}</p>
+      </fieldset>
+      <p class="tonight">Today: <span v-for="(r, i) in game.rounds" :key="i">{{ VENUES[r.venue].emoji }} {{ VENUES[r.venue].name }}<template v-if="i < game.rounds.length - 1">, </template></span></p>
+      <button class="go" type="button" @click="startRound">
+        {{ state.results.length ? `Next bill (${state.results.length + 1}/${ROUNDS_PER_GAME})` : 'Start' }}
+      </button>
+      <p class="hint">The clock only runs while a bill is on screen.</p>
+    </section>
+
+    <!-- A bill, or how it went. -->
+    <section v-else-if="phase === 'play' || phase === 'review'" class="bill">
+      <div class="bill-head">
+        <h2>{{ venue.emoji }} {{ venue.name }} <span class="of">{{ index + 1 }}/{{ ROUNDS_PER_GAME }}</span></h2>
+        <span v-if="phase === 'play' && timed" class="secs" :class="{ low }">{{ Math.ceil(left) }}s</span>
+        <span v-else-if="phase === 'play'" class="secs up">{{ clock(Math.floor(elapsed)) }}</span>
+      </div>
+      <div v-if="phase === 'play' && timed" class="timer" aria-hidden="true">
+        <i :style="{ width: `${(left / timer) * 100}%` }" :class="{ low }"></i>
+      </div>
+
+      <div class="table" :class="reacting" :style="{ '--n': round.friends.length }">
+        <div v-if="reacting === 'cheer'" class="sparkles" aria-hidden="true"><i v-for="n in 10" :key="n"></i></div>
+        <div v-for="(f, i) in round.friends" :key="`${index}-${i}`" class="seat" :class="[moodOf(), { target: i === round.target }]">
+          <span class="sit">
+            <ReactingFriend class="sprite" :look="f.look" :party="!!f.birthday" :reaction="reactionOf(i)" :delay="delayOf(i)" />
+            <span class="plank" aria-hidden="true"></span>
+          </span>
+          <span class="nm">{{ f.name }}<template v-if="f.birthday"> 🎂</template></span>
+        </div>
+      </div>
+
+      <div class="story card">
+        <p v-for="(s, i) in round.story" :key="i">{{ s }}</p>
+      </div>
+
+      <template v-if="phase === 'review' && last">
+        <div class="verdict card" :class="isRight(index) ? 'good' : 'bad'">
+          <h2>{{ reviewTitle }}</h2>
+          <p>{{ round.question }}</p>
+          <p v-if="last.answer !== null && !isRight(index)">You said {{ money(last.answer) }}.</p>
+          <p class="answer">{{ money(round.answer) }}</p>
+        </div>
+        <div class="workings">
+          <h3>The working</h3>
+          <p v-for="(w, i) in round.working" :key="i">{{ w }}</p>
+        </div>
+        <button class="go" type="button" @click="next">
+          {{ state.results.length >= ROUNDS_PER_GAME ? 'See your score' : `Next bill (${state.results.length + 1}/${ROUNDS_PER_GAME})` }}
+        </button>
+      </template>
+
+      <BillReceipt :round="round" :date="date" :index="index" @secret="secretTap" />
+
+      <form v-if="phase === 'play'" class="ask" @submit.prevent="submit">
+        <label for="answer">{{ round.question }}</label>
+        <div class="ask-row">
+          <div class="field">
+            <span class="cur">£</span>
+            <input id="answer" ref="input" v-model="draft" inputmode="decimal" autocomplete="off" placeholder="0.00" enterkeyhint="go" />
+          </div>
+          <button class="settle" type="submit">Settle</button>
+        </div>
+        <p v-if="error" class="err" role="alert">{{ error }}</p>
+      </form>
+    </section>
+
+    <!-- All five done. -->
+    <section v-else class="done">
+      <div class="card">
+        <h2>{{ score }} out of {{ ROUNDS_PER_GAME }} bills right</h2>
+        <p class="points">{{ points }} points<small v-if="timed">⏱ On the {{ timer }} second clock, {{ pointsPerBill(timer) }} a bill</small></p>
+        <p>{{ verdict }}</p>
+        <div v-for="(r, i) in game.rounds" :key="i" class="res-row" :class="isRight(i) ? 'good' : 'bad'">
+          <span class="res-name"
+            ><PixelFriend class="mini" :look="(r.friends[r.target] ?? r.friends[0]!).look" :mood="isRight(i) ? 'happy' : 'sad'" :pose="isRight(i) ? 'up' : 'rest'" />
+            {{ VENUES[r.venue].emoji }} {{ r.place }}</span
+          >
+          <span class="res-q">{{ r.question }} {{ money(r.answer) }}</span>
+          <span v-if="!isRight(i)" class="res-you">{{ state.results[i]?.answer == null ? 'Ran out of time' : `You said ${money(state.results[i]!.answer!)}` }}</span>
+        </div>
+        <p class="time">Total thinking time {{ clock(totalSeconds) }}</p>
+        <textarea id="share-text" class="share" readonly :value="share" aria-label="Share text"></textarea>
+        <button class="go" type="button" @click="copy">Copy result</button>
+        <p class="copied" aria-live="polite">{{ copied }}</p>
+        <dl class="stats">
+          <div><dt>Played</dt><dd>{{ stats.played }}</dd></div>
+          <div><dt>5 for 5</dt><dd>{{ stats.perfect }}</dd></div>
+          <div><dt>Streak</dt><dd>{{ streak }}</dd></div>
+          <div><dt>Best</dt><dd>{{ stats.best }}</dd></div>
+        </dl>
+        <p class="next">New bills in {{ untilNext }} (midnight UK time).</p>
+        <button class="secret" type="button" tabindex="-1" aria-hidden="true" @click="secretTap"></button>
+      </div>
+    </section>
   </div>
 </template>
 
@@ -286,7 +346,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   --wall: #4a1a1f;
   --wall-2: #3c1418;
   --panel: #5e2229;
-  --panel-2: #6e2a32;
   --ink: #fdf1dc;
   --muted: #e8cdb8;
   --mustard: #ffc845;
@@ -298,8 +357,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   --paper: #fdfdfb;
   --print: #4d4d52;
   --happy: #6bd47c;
-  --mad: #ff6b5e;
   --sad: #6db5ff;
+  --alarm: #ff8a7e;
 }
 html,
 body {
@@ -325,172 +384,77 @@ body {
 
 <style scoped>
 .af {
-  max-width: 1080px;
+  max-width: 560px;
   margin: 0 auto;
-  padding: 12px max(16px, env(safe-area-inset-right)) 48px max(16px, env(safe-area-inset-left));
+  padding: 12px max(16px, env(safe-area-inset-right)) 40px max(16px, env(safe-area-inset-left));
 }
 h1,
 h2,
 .go,
-.chips {
+.settle,
+.secs {
   font-family: 'Press Start 2P', ui-monospace, monospace;
 }
 h1 {
-  font-size: clamp(26px, 7vw, 40px);
+  font-size: clamp(28px, 8vw, 40px);
   line-height: 1.15;
-  margin: 8px 0 10px;
+  margin: 10px 0;
   color: var(--mustard);
   text-shadow: 3px 3px 0 var(--line);
 }
 h2 {
   font-size: 13px;
   line-height: 1.5;
-  margin: 0 0 10px;
+  margin: 0 0 8px;
   color: var(--mustard);
 }
-h3 {
-  font-size: 21px;
-  font-weight: normal;
-  color: var(--mustard);
-  margin: 12px 0 2px;
+p {
+  margin: 0 0 6px;
+}
+.bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
 }
 .back {
   color: var(--muted);
   text-decoration: none;
 }
+.streak {
+  color: var(--mustard);
+}
 .sub {
-  margin: 0 0 10px;
   color: var(--muted);
+  margin: 2px 0 10px;
 }
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  font-size: 10px;
+.pips {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
 }
-.chips span {
+.pips li {
+  display: grid;
+  place-items: center;
+  height: 36px;
   background: var(--wall-2);
-  border: 2px solid var(--line);
-  padding: 7px 8px;
-}
-
-/* The table: friends sit behind one long plank. */
-.table {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  margin: 18px -4px 0;
-  row-gap: 6px;
-}
-.seat {
-  all: unset;
-  cursor: pointer;
-  display: grid;
-  justify-items: center;
-  text-align: center;
-  padding: 0 0 4px;
-  border-radius: 2px;
-}
-.seat:focus-visible {
-  outline: 3px solid var(--mustard);
-}
-.sit {
-  position: relative;
-  display: block;
-  width: 100%;
-  height: 86px;
-}
-.sprite {
-  position: absolute;
-  left: 50%;
-  bottom: 18px;
-  width: 64px;
-  height: 71px;
-  transform: translateX(-50%);
-  animation: bob 0.45s steps(3) 1;
-}
-.plank {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 26px;
-  background:
-    linear-gradient(var(--wood-light) 0 4px, transparent 4px),
-    repeating-linear-gradient(90deg, transparent 0 34px, var(--wood-dark) 34px 36px),
-    var(--wood);
-  border-bottom: 4px solid var(--wood-dark);
-}
-.nm {
-  margin-top: 4px;
-  font-size: 21px;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.bd {
+  border: 3px solid var(--line);
   font-size: 18px;
-  line-height: 22px;
-  height: 22px;
-  overflow: hidden;
+  opacity: 0.6;
 }
-.rx {
-  font-size: 17px;
-  line-height: 21px;
-  min-height: 21px;
-  white-space: nowrap;
-  color: var(--muted);
+.pips li.now {
+  opacity: 1;
+  border-color: var(--mustard);
 }
-.seat.happy .rx {
-  color: var(--happy);
+.pips li.right {
+  opacity: 1;
+  background: #2f6b3a;
 }
-.seat.mad .rx {
-  color: var(--mad);
-}
-.seat.sad .rx {
-  color: var(--sad);
-}
-.tap {
-  text-align: center;
-  color: var(--muted);
-  margin: 6px 0 0;
-}
-@keyframes bob {
-  0% {
-    transform: translate(-50%, 0);
-  }
-  50% {
-    transform: translate(-50%, -8px);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .sprite {
-    animation: none;
-  }
-}
-
-.cols {
-  display: grid;
-  gap: 0 28px;
-  margin-top: 10px;
-}
-@media (min-width: 900px) {
-  .table.n5,
-  .table.n6,
-  .table.n7,
-  .table.n8 {
-    grid-template-columns: repeat(8, minmax(0, 1fr));
-  }
-  .cols {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: start;
-  }
-  .right {
-    position: sticky;
-    top: 12px;
-    max-height: calc(100vh - 24px);
-    overflow-y: auto;
-  }
+.pips li.wrong {
+  opacity: 1;
+  background: #2c4f78;
 }
 
 .card {
@@ -498,7 +462,7 @@ h3 {
   border: 3px solid var(--line);
   box-shadow: 4px 4px 0 var(--line);
   padding: 14px;
-  margin: 16px 0;
+  margin: 14px 0;
 }
 .card ul {
   margin: 0;
@@ -507,59 +471,349 @@ h3 {
 .card li {
   margin: 4px 0;
 }
-summary {
-  cursor: pointer;
-  font-family: 'Press Start 2P', ui-monospace, monospace;
-  font-size: 13px;
-  color: var(--mustard);
-}
-details[open] summary {
-  margin-bottom: 8px;
-}
-.trick {
-  background: var(--wall-2);
-  border-left: 4px solid var(--mustard);
-  padding: 8px 10px;
-  margin: 12px 0 0;
-}
-
-/* Paying. */
-.group {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 4px 10px;
-  align-items: center;
-  padding: 10px 0;
-  border-top: 2px dashed rgba(0, 0, 0, 0.35);
-}
-.group:first-of-type {
-  border-top: 0;
-}
-.faces {
-  grid-row: span 2;
-  display: flex;
-  flex-wrap: wrap;
-  width: 76px;
-  gap: 2px;
-}
-.faces svg {
-  width: 36px;
-  height: 40px;
-}
-.each {
+.tonight {
   color: var(--muted);
 }
+.timers {
+  margin: 14px 0 0;
+  padding: 12px 14px;
+  border: 3px solid var(--line);
+  background: var(--panel);
+  box-shadow: 4px 4px 0 var(--line);
+  min-width: 0;
+}
+.timers legend {
+  float: left;
+  width: 100%;
+  margin-bottom: 10px;
+  padding: 0;
+  font-family: 'Press Start 2P', ui-monospace, monospace;
+  font-size: 12px;
+}
+.timer-btns {
+  clear: both;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+.timer-btns button {
+  display: grid;
+  gap: 2px;
+  justify-items: center;
+  min-height: 52px;
+  padding: 6px 0;
+  border: 3px solid var(--line);
+  background: var(--wall-2);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+.timer-btns strong {
+  font-family: 'Press Start 2P', ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: normal;
+}
+.timer-btns small {
+  color: var(--muted);
+  font-size: 15px;
+}
+.timer-btns button[aria-pressed='true'] {
+  background: var(--mustard);
+  color: var(--mustard-ink);
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.25);
+}
+.timer-btns button[aria-pressed='true'] small {
+  color: var(--mustard-ink);
+}
+.timer-btns button:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+.timers:disabled button {
+  cursor: default;
+}
+.timers:disabled button[aria-pressed='false'] {
+  opacity: 0.5;
+}
+.timer-blurb {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 17px;
+  line-height: 1.25;
+}
+.done .card {
+  position: relative;
+}
+/* The hidden reset for testing. Invisible, but it still takes taps. */
+.secret {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  opacity: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+/* On the score card it's the whole bottom strip, over the "New bills in" line, so it's easy to find. */
+.done .secret {
+  right: 0;
+  width: auto;
+  height: 76px;
+}
+.points {
+  font-family: 'Press Start 2P', ui-monospace, monospace;
+  color: var(--mustard);
+  font-size: 13px;
+}
+.points small {
+  display: block;
+  margin-top: 4px;
+  font-family: 'VT323', ui-monospace, monospace;
+  font-size: 18px;
+  color: var(--muted);
+}
+.hint {
+  text-align: center;
+  color: var(--muted);
+  margin-top: 10px;
+}
+.go {
+  display: block;
+  width: 100%;
+  min-height: 56px;
+  margin-top: 12px;
+  border: 3px solid var(--line);
+  background: var(--mustard);
+  color: var(--mustard-ink);
+  font-size: 13px;
+  box-shadow: 4px 4px 0 var(--line);
+  cursor: pointer;
+}
+.go:active,
+.settle:active {
+  transform: translate(3px, 3px);
+  box-shadow: 1px 1px 0 var(--line);
+}
+.go:focus-visible,
+.settle:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* A bill. */
+.bill-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 14px;
+}
+.bill-head h2 {
+  margin: 0;
+  font-size: 14px;
+}
+.of {
+  color: var(--muted);
+  font-size: 11px;
+}
+.secs {
+  font-size: 16px;
+  color: var(--ink);
+}
+.secs.low {
+  color: var(--alarm);
+}
+.timer {
+  height: 12px;
+  margin-top: 8px;
+  background: var(--wall-2);
+  border: 3px solid var(--line);
+}
+.timer i {
+  display: block;
+  height: 100%;
+  background: var(--mustard);
+  transition: width 0.2s linear;
+}
+.timer i.low {
+  background: var(--alarm);
+}
+.table {
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  margin: 12px -4px 0;
+}
+.seat {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+}
+.sit {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 76px;
+}
+.sprite {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  width: 56px;
+  height: 62px;
+  transform: translateX(-50%);
+}
+.plank {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 22px;
+  background:
+    linear-gradient(var(--wood-light) 0 4px, transparent 4px),
+    repeating-linear-gradient(90deg, transparent 0 34px, var(--wood-dark) 34px 36px),
+    var(--wood);
+  border-bottom: 4px solid var(--wood-dark);
+}
+.nm {
+  margin-top: 2px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.seat.target .nm {
+  color: var(--mustard);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.seat.happy .nm {
+  color: var(--happy);
+}
+.seat.sad .nm {
+  color: var(--sad);
+}
+/* Wrong answer: the table jumps when the head hits it. Timed to the slam in ReactingFriend. */
+.table {
+  position: relative;
+}
+.table.doh .plank {
+  animation: thud 0.24s steps(2) 0.26s 1;
+}
+@keyframes thud {
+  0%,
+  100% {
+    transform: none;
+  }
+  33% {
+    transform: translate(-3px, 3px);
+  }
+  66% {
+    transform: translate(3px, -1px);
+  }
+}
+/* Right answer: pixel sparkles pop over the table. */
+.sparkles {
+  position: absolute;
+  inset: -6px 0 auto;
+  height: 70px;
+  pointer-events: none;
+}
+.sparkles i {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  background: var(--mustard);
+  box-shadow:
+    6px 0 0 var(--mustard),
+    -6px 0 0 var(--mustard),
+    0 6px 0 var(--mustard),
+    0 -6px 0 var(--mustard);
+  opacity: 0;
+  animation: sparkle 0.6s steps(3) 1 both;
+}
+.sparkles i:nth-child(1) { left: 8%; top: 30px; animation-delay: 0.15s; }
+.sparkles i:nth-child(2) { left: 22%; top: 6px; animation-delay: 0.3s; }
+.sparkles i:nth-child(3) { left: 35%; top: 40px; animation-delay: 0.2s; background: var(--ink); }
+.sparkles i:nth-child(4) { left: 48%; top: 10px; animation-delay: 0.4s; }
+.sparkles i:nth-child(5) { left: 60%; top: 34px; animation-delay: 0.25s; }
+.sparkles i:nth-child(6) { left: 72%; top: 4px; animation-delay: 0.5s; }
+.sparkles i:nth-child(7) { left: 86%; top: 28px; animation-delay: 0.35s; }
+.sparkles i:nth-child(8) { left: 14%; top: 54px; animation-delay: 0.55s; }
+.sparkles i:nth-child(9) { left: 54%; top: 56px; animation-delay: 0.6s; }
+.sparkles i:nth-child(10) { left: 92%; top: 50px; animation-delay: 0.45s; }
+@keyframes sparkle {
+  0% {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.5) translateY(-10px);
+  }
+}
+.res-name .mini {
+  width: 28px;
+  height: 31px;
+  vertical-align: middle;
+}
+@media (prefers-reduced-motion: reduce) {
+  .table .plank {
+    animation: none !important;
+  }
+  .sparkles {
+    display: none;
+  }
+  .timer i {
+    transition: none;
+  }
+}
+.story {
+  font-size: 22px;
+}
+.story p:last-child {
+  margin: 0;
+}
+
+/* The question stays at the bottom of the screen while you read the receipt. */
+.ask {
+  position: sticky;
+  bottom: 0;
+  margin: 0 -16px;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  background: var(--wall-2);
+  border-top: 3px solid var(--line);
+}
+.ask label {
+  display: block;
+  font-size: 23px;
+  color: var(--mustard);
+  margin-bottom: 6px;
+}
+.ask-row {
+  display: flex;
+  gap: 8px;
+}
 .field {
+  flex: 1;
   display: flex;
   align-items: center;
   background: var(--paper);
   border: 3px solid var(--line);
-  color: #222;
+}
+.field:focus-within {
+  outline: 3px solid var(--mustard);
 }
 .cur {
   font-family: 'IBM Plex Mono', ui-monospace, monospace;
   font-size: 22px;
   padding-left: 10px;
+  color: #222;
 }
 .field input {
   flex: 1;
@@ -568,84 +822,92 @@ details[open] summary {
   background: transparent;
   font-family: 'IBM Plex Mono', ui-monospace, monospace;
   font-size: 24px;
-  padding: 10px 8px;
+  padding: 8px;
   min-height: 52px;
   color: #1e1e22;
   outline: none;
 }
-.field:focus-within {
-  outline: 3px solid var(--mustard);
-}
-.locked .field {
-  background: #d9f5de;
-}
-.tick {
-  color: #2b8a3e;
-  font-size: 24px;
-  padding-right: 10px;
-}
-.hist {
-  grid-column: 2;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  list-style: none;
-  margin: 2px 0 0;
-  padding: 0;
-  font-size: 19px;
-  color: var(--muted);
-}
-.zero {
-  color: var(--muted);
-  margin: 6px 0;
-}
-.owing {
-  font-size: 24px;
-  margin: 12px 0 6px;
-  color: var(--mustard);
-}
-.owing.ok {
-  color: var(--happy);
-}
-.owing.over {
-  color: var(--mad);
-}
-.owing small {
-  font-size: 19px;
-  color: var(--muted);
-}
-.err {
-  color: var(--mad);
-  margin: 4px 0;
-}
-.go {
-  display: block;
-  width: 100%;
-  min-height: 56px;
-  margin-top: 10px;
+.settle {
+  flex: none;
+  min-width: 96px;
   border: 3px solid var(--line);
   background: var(--mustard);
   color: var(--mustard-ink);
-  font-size: 13px;
-  box-shadow: 4px 4px 0 var(--line);
+  font-size: 12px;
+  box-shadow: 3px 3px 0 var(--line);
   cursor: pointer;
 }
-.go:active {
-  transform: translate(3px, 3px);
-  box-shadow: 1px 1px 0 var(--line);
+.err {
+  color: var(--alarm);
+  margin: 6px 0 0;
 }
-.go:focus-visible {
-  outline: 3px solid var(--ink);
-  outline-offset: 2px;
+
+/* How it went. */
+.verdict.good {
+  border-color: #1d4a26;
+  background: #2f6b3a;
+}
+.verdict.bad {
+  background: #2c4f78;
+  border-color: #142a44;
+}
+.verdict h2 {
+  color: var(--ink);
+  font-size: 15px;
+}
+.answer {
+  font-family: 'Press Start 2P', ui-monospace, monospace;
+  font-size: 22px;
+  margin: 8px 0 0;
+}
+.workings {
+  background: var(--paper);
+  color: var(--print);
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-size: 15px;
+  line-height: 1.5;
+  padding: 14px 18px;
+  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.35);
+}
+.workings h3 {
+  font-size: 13px;
+  font-weight: 600;
+  margin: 0 0 4px;
+  color: #2f2f33;
+}
+.workings p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.workings p:last-child {
+  font-weight: 600;
+  color: #1f1f22;
 }
 
 /* The end. */
-.result p {
-  margin: 0 0 10px;
+.res-row {
+  display: grid;
+  gap: 0 12px;
+  padding: 8px 0;
+  border-top: 2px dashed rgba(0, 0, 0, 0.35);
+}
+.res-name {
+  font-size: 23px;
+}
+.res-q {
+  color: var(--muted);
+}
+.res-you {
+  color: var(--sad);
+}
+.time {
+  margin-top: 10px;
+  color: var(--muted);
 }
 .share {
   display: block;
   width: 100%;
+  margin-top: 8px;
   resize: none;
   background: var(--wall-2);
   color: var(--ink);
@@ -655,12 +917,12 @@ details[open] summary {
   line-height: 1.5;
   padding: 10px;
   field-sizing: content;
-  min-height: 7.5em;
+  min-height: 4.5em;
 }
 .copied {
   min-height: 1em;
   color: var(--happy);
-  margin: 6px 0 0 !important;
+  margin: 6px 0 0;
 }
 .stats {
   display: grid;
@@ -680,104 +942,5 @@ details[open] summary {
 }
 .next {
   color: var(--muted);
-}
-.workings {
-  background: var(--paper);
-  color: var(--print);
-  font-family: 'IBM Plex Mono', ui-monospace, monospace;
-  font-size: 14px;
-  line-height: 1.5;
-  padding: 18px;
-  margin: 16px 0;
-  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.35);
-}
-.workings h2 {
-  color: #2f2f33;
-  font-size: 12px;
-}
-.workings h3 {
-  font-size: 14px;
-  font-weight: 600;
-  color: #2f2f33;
-  margin: 14px 0 2px;
-}
-.workings p {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-.workings .res {
-  font-weight: 600;
-  color: #1f1f22;
-}
-
-/* The friend sheet. */
-.sheet {
-  position: fixed;
-  inset: 0;
-  background: rgba(20, 8, 9, 0.72);
-  display: grid;
-  align-items: end;
-  justify-items: center;
-  z-index: 10;
-}
-.sheet-card {
-  position: relative;
-  width: min(520px, 100%);
-  max-height: 88vh;
-  overflow-y: auto;
-  background: var(--panel);
-  border: 3px solid var(--line);
-  border-bottom: 0;
-  padding: 18px 18px calc(22px + env(safe-area-inset-bottom));
-}
-@media (min-width: 600px) {
-  .sheet {
-    align-items: center;
-  }
-  .sheet-card {
-    border-bottom: 3px solid var(--line);
-    box-shadow: 6px 6px 0 var(--line);
-  }
-}
-.sheet-card p {
-  margin: 0;
-}
-.sheet-head {
-  display: flex;
-  gap: 14px;
-  align-items: center;
-}
-.big {
-  width: 90px;
-  height: 100px;
-  flex: none;
-}
-.badge {
-  font-size: 23px;
-}
-.diet {
-  color: var(--muted);
-}
-.x {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  width: 44px;
-  height: 44px;
-  border: 0;
-  background: transparent;
-  color: var(--ink);
-  font-size: 32px;
-  cursor: pointer;
-}
-.ordered {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-.ordered li {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
 }
 </style>

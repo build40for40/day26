@@ -46,7 +46,7 @@ Requirements are in `REQUIREMENTS.md`.
 A pnpm workspace, all TypeScript, set up as the monorepo rule in `../AGENTS.md` says (root `pnpm-workspace.yaml`, one `pnpm-lock.yaml`, pnpm pinned under `packageManager`).
 
 - `apps/web`: Vue 3 and Vite, one site with a page per game. Each game has a folder with its own `index.html` and entry (`flash/`, `pub/`, `anal-friends/`) listed in `vite.config.ts`. Builds to `apps/web/dist/day26/`.
-- `packages/shared`: code every game imports. The daily seed (`londonDate`, `mulberry32`), the Flash rounds (`buildFlashGame`), the score checks (`parseScore`), the Anal Friends dinners (`generateDinner`) and the Pub shift, menu and totals (`PUB_MENU`, `PubGame`, `createPubShift`, `pubOrderTotal`, `pubTip`).
+- `packages/shared`: code every game imports. The daily seed (`londonDate`, `mulberry32`), the Flash rounds (`buildFlashGame`), the score checks (`parseScore`), the Anal Friends bills (`generateGame`) and the Pub shift, menu and totals (`PUB_MENU`, `PubGame`, `createPubShift`, `pubOrderTotal`, `pubTip`).
 - `workers/api`: one Worker named `day26` that serves `apps/web/dist` as static assets on `build40for40.com/day26/*` and runs only `/day26/api/*`. The leaderboard is a D1 database called `day26`, with migrations in `workers/api/migrations/`.
 
 Tests sit next to their code as `*.test.ts`. Every package has `check` (type-check, then tests).
@@ -85,11 +85,18 @@ Playing and reading the leaderboard need no account. Posting a score does, the s
 
 ## Anal Friends decisions that came out of building it
 
-- One dinner a day in one city (New York, London or Rome), 4 to 8 friends, at most 3 with a rule other than 🤷 easy-going. Cities and personalities are data in `packages/shared/src/analFriends.ts`.
-- Rule-based friends pay first, then the 🤷 easy-going lot split whatever's left evenly. The 🍷 wine guy and a 💸 "I've got Jo" friend join that split. Food for the table is ÷ everyone at the table, birthday included.
-- City extras go on each person's bit at the same rate (New York tax and tip, London 12.5% service), and Rome's coperto counts as each person's own food. Every rule-based bit is a whole number of $8 (New York) or 8p (London), so the shortcuts on the "how bills work" card always come out exact.
-- The generator rerolls orders until every share is exact money, adds up to the bill, and makes 2 to 4 answer boxes of one rule each. Tests check it across 400 days.
-- One go a day per device, with the guesses, timer and streak in localStorage. No leaderboard yet. In dev, `?date=YYYY-MM-DD` plays another day.
+- Five quick bills a day, for a faster payoff than one long dinner. Dinner is 2 to 4 of them, and the rest are a café, pub, club, takeaway or brunch, never the same one twice in a day. Venues, places and menus are data in `packages/shared/src/analFriends.ts`, and adding a venue means a generator there.
+- The friends are 25 regulars with fixed names and looks (`CAST` in `packages/shared/src/analFriends.ts`), so the same faces come back across the week. 12 women, 12 men and Sam, and a look should match its name: beards and short hair for the men, long hair, bobs, buns, a hijab and earrings for the women. A day uses up to about 20 of them, never the same one twice.
+- Every bill has 2 to 5 friends and asks one question with one amount, like what Dev owes, the cost of a round or the change from £50. London and pounds only.
+- A bill should take about 30 seconds of mental maths. We tried rounder, gentler prices (whole pounds and 50p) and went back to these: the bills were fine once the game made sense, so prices like £14.50 and a £3.49 delivery fee stay.
+- Prices are final: no tax, tip, service or cover charge. Takeaway delivery and service fees are the one exception, split evenly.
+- When the total is the answer, the receipt hides it and shows unit prices, so there's still maths to do.
+- The ⏱ timer is five buttons on the start screen: off, 60, 45, 30 or 15 seconds a bill, worth 100, 125, 150, 200 or 300 points a right bill (`TIMERS` in `packages/shared/src/analFriends.ts`). It remembers your last choice and locks once the first bill is answered. With a timer, running out (even after a reload) counts as wrong. Off, a clock counts up and nothing times out. Lawrence found 30 seconds fun and intense, but not everyone will.
+- Reactions are animated frame by frame, Nintendo style, in `ReactingFriend.vue`, with no emojis on the game screens. Right: the table cheers with arms up and jumps, sparkles pop, then they bounce now and then. Wrong: whoever the question was about slams their head on the table (the table shakes, sweat flies), the rest wince and shake their heads. With reduced motion on, they just take the final pose.
+- One go per bill. Right or wrong shows the friends happy or sad, the answer and the working, then the next bill. The end screen shows bills right, points and a share line with no amounts in it (⏱ marks a timed game).
+- The generator rerolls until the answer is a whole number of pennies. Tests check it across 400 days.
+- One go a day per device, with answers, times and a streak of days played in localStorage. The day's game is under a `v6` key and the stats under `v3`, so streaks survived the changes. No leaderboard yet. In dev, `?date=YYYY-MM-DD` plays another day.
+- For testing, five quick taps on an invisible spot at the bottom left of the receipt (under the total), or anywhere along the bottom of the score card (over the "New bills in" line), forget today's go and serve a different game on that device. It's live on purpose, and it leaves the stats alone.
 
 ## Pub decisions that came out of building it
 

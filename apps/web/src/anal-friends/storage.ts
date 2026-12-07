@@ -1,26 +1,32 @@
-import { previousDate } from '@day26/shared'
+import { previousDate, type RoundResult } from '@day26/shared'
 
 /** Today's game on this device. localStorage can throw or be empty, so every call is guarded. */
 export interface DayState {
-  startedAt: number
-  finishedAt?: number
-  /** One amount per group, per guess, in minor units. */
-  guesses: number[][]
-  draft: string[]
-  done: boolean
-  won: boolean
+  /** One per bill answered, in order. */
+  results: RoundResult[]
+  /** When the current bill's 30 seconds started. Unset between bills. */
+  roundStartedAt?: number
+  /** Showing how the last bill went, before moving on. */
+  reviewing: boolean
+  /** Seconds a bill on the timer, 0 for none. Chosen before the first bill. */
+  timer?: number
+  /** Before there were timer lengths: true meant 30 seconds. */
+  timed?: boolean
 }
 
 export interface Stats {
   played: number
-  wins: number
+  perfect: number
   streak: number
   best: number
-  lastWin?: string
+  lastPlayed?: string
 }
 
-const dayKey = (date: string) => `day26:anal-friends:${date}`
-const statsKey = 'day26:anal-friends:stats'
+// v6: the original bills, an optional timer and the 25 regulars. Games saved by earlier versions are ignored, but the stats carry on.
+const dayKey = (date: string) => `day26:anal-friends:v6:${date}`
+const statsKey = 'day26:anal-friends:v3:stats'
+const timerKey = 'day26:anal-friends:timer'
+const variantKey = (date: string) => `day26:anal-friends:test-variant:${date}`
 
 function read<T>(key: string): T | null {
   try {
@@ -42,25 +48,47 @@ function write(key: string, value: unknown): void {
 export const loadDay = (date: string) => read<DayState>(dayKey(date))
 export const saveDay = (date: string, state: DayState) => write(dayKey(date), state)
 
-export function loadStats(): Stats {
-  return read<Stats>(statsKey) ?? { played: 0, wins: 0, streak: 0, best: 0 }
+/** The timer buttons remember your last choice for the next day. It used to be on or off, and on was 30 seconds. */
+export function loadTimerChoice(): number {
+  const v = read<number | boolean>(timerKey)
+  return v === true ? 30 : typeof v === 'number' ? v : 0
+}
+export const saveTimerChoice = (seconds: number) => write(timerKey, seconds)
+
+/** The day's timer, reading games saved when it was just on or off. */
+export const dayTimer = (s: DayState) => s.timer ?? (s.timed ? 30 : 0)
+
+/** Set by the hidden reset, so testers get a different game from everyone else today. Empty means today's real game. */
+export const loadVariant = (date: string) => read<string>(variantKey(date)) ?? ''
+
+/** The hidden reset: forgets today's go and picks a new game for this device. Stats are left alone. */
+export function resetForTesting(date: string): void {
+  write(variantKey(date), Math.random().toString(36).slice(2, 8))
+  try {
+    localStorage.removeItem(dayKey(date))
+  } catch {
+    // Nothing saved to forget.
+  }
 }
 
-/** Records a finished game. A win the day after a win carries the streak on. */
-export function recordResult(date: string, won: boolean): Stats {
+export function loadStats(): Stats {
+  return read<Stats>(statsKey) ?? { played: 0, perfect: 0, streak: 0, best: 0 }
+}
+
+/** Records a finished game. Playing the day after you last played carries the streak on. */
+export function recordResult(date: string, perfect: boolean): Stats {
   const s = loadStats()
+  if (s.lastPlayed === date) return s
   s.played++
-  if (won) {
-    s.wins++
-    s.streak = s.lastWin === previousDate(date) ? s.streak + 1 : 1
-    s.best = Math.max(s.best, s.streak)
-    s.lastWin = date
-  } else s.streak = 0
+  if (perfect) s.perfect++
+  s.streak = s.lastPlayed === previousDate(date) ? s.streak + 1 : 1
+  s.best = Math.max(s.best, s.streak)
+  s.lastPlayed = date
   write(statsKey, s)
   return s
 }
 
-/** The streak as it stands today: it lapses if yesterday wasn't a win. */
+/** The streak as it stands today: it lapses if you didn't play yesterday or today. */
 export function currentStreak(s: Stats, date: string): number {
-  return s.lastWin === date || s.lastWin === previousDate(date) ? s.streak : 0
+  return s.lastPlayed === date || s.lastPlayed === previousDate(date) ? s.streak : 0
 }

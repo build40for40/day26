@@ -5,6 +5,9 @@ import { postScore } from './api'
 import { getAuth } from './auth'
 import { FlashGame } from './game'
 import Leaderboard from './Leaderboard.vue'
+import FlashWordmark from './FlashWordmark.vue'
+import FlashVoice from './FlashVoice.vue'
+import flashPortrait from './flash-portrait.webp'
 import { clearAttempt, loadAttempt, saveAttempt, saveName, savedName } from './storage'
 
 const home = import.meta.env.BASE_URL
@@ -29,6 +32,16 @@ const posted = ref(earlier?.posted ?? false)
 const game = ref<FlashGame | null>(null)
 const live = reactive({ now: 0 })
 const answer = ref('')
+const reaction = ref<'idle' | 'peek' | 'right' | 'wrong'>('idle')
+const rightLines = ['Purrfect. I’ll allow it.', 'That was pawsitively quick. Irritating.', 'Purrhaps you’ve done this before.']
+const flashLine = computed(() => {
+  if (stage.value === 'intro') return 'Take your time, darling. I’m counting.'
+  if (posted.value) return 'Purrfect. I suppose we’ll have to put that up.'
+  if (stage.value === 'done') return allCorrect.value ? 'Five out of five. Purrfectly respectable.' : 'A whisker off. The window opens again tomorrow.'
+  if (reaction.value === 'wrong') return 'A whisker off.'
+  if (reaction.value === 'right' && game.value) return rightLines[(game.value.round - 1) % rightLines.length]
+  return ''
+})
 const message = ref('')
 const name = ref(savedName())
 const saving = ref(false)
@@ -61,7 +74,10 @@ async function signIn() {
 }
 
 let tick = 0
-const stopTick = () => window.clearInterval(tick)
+function stopTick() {
+  window.clearInterval(tick)
+  tick = 0
+}
 onBeforeUnmount(stopTick)
 
 const RESET_TAPS = 5
@@ -77,8 +93,10 @@ function tapCheetah() {
 
 function hardReset() {
   release()
+  stopTick()
   clearAttempt(date)
   game.value = null
+  reaction.value = 'idle'
   answer.value = ''
   message.value = ''
   saveError.value = ''
@@ -107,8 +125,9 @@ function press(event: Event) {
   const g = game.value
   if (!g || g.looking) return
   g.pressStart(performance.now())
+  reaction.value = 'peek'
   live.now = performance.now()
-  tick = window.setInterval(() => (live.now = performance.now()), 50)
+  if (!tick) tick = window.setInterval(() => (live.now = performance.now()), 50)
   message.value = ''
 }
 
@@ -116,7 +135,6 @@ function release() {
   const g = game.value
   if (!g?.looking) return
   g.pressEnd(performance.now())
-  stopTick()
 }
 
 function submit() {
@@ -129,8 +147,10 @@ function submit() {
     return
   }
   answer.value = ''
+  reaction.value = result === 'wrong' ? 'wrong' : 'right'
   message.value = result === 'wrong' && g.status !== 'done' ? "Not quite. On to the next one, but today's leaderboard is gone." : ''
   if (g.status === 'done') {
+    stopTick()
     totalMs.value = g.totalMs
     holdMs.value = g.holdMs
     correct.value = g.correct
@@ -160,17 +180,17 @@ async function post() {
 </script>
 
 <template>
-  <main>
-    <p><a :href="home">All games</a></p>
+  <main class="shop-window">
+    <a class="all-games" :href="home">← All games</a>
     <header>
-      <h1>Cheetah Maths</h1>
+      <h1><FlashWordmark /></h1>
       <span class="cheetah" aria-hidden="true" @click="tapCheetah">🐆</span>
     </header>
 
     <template v-if="stage === 'intro'">
       <p class="muted">Today's game, {{ dateLabel }} (London). Everyone gets the same numbers.</p>
       <div class="card">
-        <p>Flash the cheetah is fast, and so are you. Hold the button to see two numbers, let go and work out the answer.</p>
+        <p>Hold to peek at two numbers. Release to hide them, then enter your answer.</p>
         <p>Your time is how long you hold plus how long you take to answer, and every extra look adds to it. {{ ROUNDS }} rounds, lowest total wins. You play all {{ ROUNDS }} whatever happens, but only {{ ROUNDS }} out of {{ ROUNDS }} goes on the leaderboard.</p>
         <p class="muted">You get one go a day.</p>
       </div>
@@ -179,17 +199,10 @@ async function post() {
 
     <template v-else-if="stage === 'playing' && round && game">
       <p class="muted">Round {{ game.round + 1 }} of {{ ROUNDS }} · time {{ formatTime(elapsed) }}</p>
-      <div class="card sum" :class="{ hidden: !looking }" aria-live="off">
-        <template v-if="looking">
-          <span class="num">{{ round.a }}</span>
-          <span class="op">{{ SYMBOLS[round.op] }}</span>
-          <span class="num">{{ round.b }}</span>
-        </template>
-        <template v-else>
-          <span class="num">••••</span>
-          <span class="op">{{ SYMBOLS[round.op] }}</span>
-          <span class="num">••••</span>
-        </template>
+      <div class="sum" :class="{ revealed: looking }" aria-live="off">
+        <span class="number-card">{{ looking ? round.a : '' }}</span>
+        <span class="operator" :key="game.round">{{ SYMBOLS[round.op] }}</span>
+        <span class="number-card">{{ looking ? round.b : '' }}</span>
       </div>
       <button
         class="hold"
@@ -201,15 +214,16 @@ async function post() {
         @contextmenu.prevent
         @keydown.space.prevent="press"
         @keyup.space.prevent="release"
+        @blur="release"
       >
-        {{ looking ? 'Looking…' : game.hasLooked ? 'Hold to look again' : 'Hold to look' }}
+        {{ looking ? 'Release to hide' : game.hasLooked ? 'Hold to peek again' : 'Hold to peek' }}
       </button>
-      <form @submit.prevent="submit">
+      <form v-if="game.hasLooked && !looking" class="answer-form" @submit.prevent="submit">
         <label class="muted" for="answer">Your answer</label>
         <input id="answer" v-model="answer" inputmode="numeric" pattern="[0-9]*" autocomplete="off" />
-        <p v-if="message" class="error">{{ message }}</p>
         <button type="submit" :disabled="answer.trim() === ''">Answer</button>
       </form>
+      <p v-if="message" class="error" role="status">{{ message }}</p>
     </template>
 
     <template v-else-if="stage === 'left'">
@@ -231,7 +245,7 @@ async function post() {
     </template>
 
     <template v-else-if="stage === 'done'">
-      <div class="card">
+      <div class="card result" :class="{ posted }">
         <h2>All {{ ROUNDS }} right</h2>
         <p class="total">{{ formatTime(totalMs) }}</p>
         <p v-if="holdMs" class="muted">Held {{ formatTime(holdMs) }}, answering {{ formatTime(totalMs - holdMs) }}.</p>
@@ -251,68 +265,18 @@ async function post() {
       </div>
       <Leaderboard ref="board" :date="date" />
     </template>
+
+    <figure v-if="stage !== 'left'" class="flash" :class="[reaction, {
+      'at-play': stage === 'playing',
+      'with-fixture': stage !== 'playing',
+    }]">
+      <figcaption v-if="flashLine && !looking">{{ flashLine }}</figcaption>
+      <FlashVoice v-if="stage !== 'playing'" />
+      <div class="flash-portrait">
+        <img :src="flashPortrait" alt="Flash the cheetah" width="600" height="750" />
+      </div>
+    </figure>
   </main>
 </template>
 
-<style scoped>
-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-.cheetah {
-  font-size: 2.25rem;
-  line-height: 1;
-  padding: 0.25rem;
-  user-select: none;
-  -webkit-user-select: none;
-  touch-action: manipulation;
-}
-h2 {
-  font-size: 1.2rem;
-  margin: 0 0 0.5rem;
-}
-.sum {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 0.25rem;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 2.25rem;
-  padding: 1.25rem;
-  user-select: none;
-}
-.sum.hidden {
-  color: var(--muted);
-}
-.sum .op {
-  font-size: 1.5rem;
-}
-.hold {
-  min-height: 5rem;
-  font-size: 1.25rem;
-  margin: 0.75rem 0;
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-touch-callout: none;
-}
-.hold.down {
-  background: var(--good);
-}
-form {
-  margin-top: 1rem;
-}
-form button {
-  margin-top: 0.75rem;
-}
-.total {
-  font-size: 2.5rem;
-  font-weight: 800;
-  margin: 0;
-}
-.error {
-  color: var(--bad);
-}
-</style>
+<style scoped src="./shop-window.css"></style>

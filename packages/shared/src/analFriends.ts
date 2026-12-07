@@ -1,43 +1,24 @@
 import { mulberry32, seedFromString } from './daily'
 
 /*
- * Anal Friends: one dinner a day, the same for everyone. A receipt, 4 to 8 friends
- * with rules about how they pay, and the player works out what each friend owes.
+ * Anal Friends: five quick bills a day, the same for everyone. Each bill is a short
+ * receipt from somewhere in London, a few friends, a one-line story and one question
+ * with one answer, about 30 seconds of mental maths each.
  *
- * Money is always whole minor units (cents, pence). The generator rolls dinners
- * from the date's seed and throws away any where a share wouldn't come out exact.
- *
- * To add a city, add an entry to CITIES. To add a personality, add it to BadgeId,
- * BADGES, SPECIALS, and the switch in solve(), ruleFor() and explain().
+ * Dinner comes up 2 to 4 times a game, and the other bills rotate through the café,
+ * the pub, a club, a takeaway and brunch. To add a venue, add it to VenueId, VENUES
+ * and GENERATORS. Money is whole pence.
  */
 
 type Rng = () => number
 
-export type Kind = 'food' | 'drink'
-export type BadgeId = 'easy' | 'fair' | 'teetotal' | 'tight' | 'generous' | 'wine' | 'birthday'
-export type GenerousMode = 'half' | 'quarter' | 'round' | 'cover'
-export type HairStyle = 'short' | 'long' | 'bun' | 'afro' | 'bald' | 'spiky' | 'cap'
+export type HairStyle = 'short' | 'long' | 'bob' | 'bun' | 'afro' | 'bald' | 'spiky' | 'cap' | 'hijab'
+export type VenueId = 'dinner' | 'cafe' | 'pub' | 'club' | 'takeaway' | 'brunch'
 
 export interface Money {
   symbol: string
-  /** Digits after the point: 2 for cents, 0 for yen. */
+  /** Digits after the point: 2 for pence. */
   minor: number
-}
-
-export interface MenuItem {
-  name: string
-  price: number
-  veg: boolean
-}
-
-export interface Item {
-  name: string
-  price: number
-  qty: number
-  kind: Kind
-  wine: boolean
-  /** The friend's seat, or null for things ordered for the table. */
-  owner: number | null
 }
 
 export interface Look {
@@ -46,99 +27,110 @@ export interface Look {
   hairStyle: HairStyle
   shirt: number
   glasses: boolean
+  beard?: boolean
+  earrings?: boolean
 }
 
 export interface Friend {
   name: string
-  badge: BadgeId
-  mode?: GenerousMode
-  /** For a generous friend in "cover" mode: who they've got. */
-  covers?: number
-  /** For an easy-going friend someone else is paying for. */
-  coveredBy?: number
-  veg: boolean
-  reason: string
   look: Look
+  /** Wears a party hat. */
+  birthday?: boolean
 }
 
-export interface CitySetup {
-  tip?: number
-  cover?: number
-}
-
-export interface City {
-  id: string
+export interface Line {
   name: string
-  flag: string
-  money: Money
-  /** Every rule-based share is a whole number of these, so the shortcut always works. */
-  chunk: number
-  roundStep: number
-  restaurants: readonly (readonly [string, string])[]
-  servers: readonly string[]
-  water: string
-  menu: {
-    mains: MenuItem[]
-    sides: MenuItem[]
-    shared: MenuItem[]
-    drinks: MenuItem[]
-    glasses: MenuItem[]
-    bottles: MenuItem[]
-  }
-  setup(r: Rng): CitySetup
-  /** Base amount times num / den gives what's actually paid. */
-  multiplier(s: CitySetup): readonly [number, number]
-  coverPerHead(s: CitySetup): number
-  extras(itemsSubtotal: number, s: CitySetup, n: number): [string, number][]
-  /** Tacked onto rules, like ", plus tax and tip on it". */
-  onTop: string
-  howBills(s: CitySetup): string[]
-  shortcut(s: CitySetup): string
-  /** One line of working that takes a base amount to what's paid, or null if nothing gets added. */
-  addOn(base: number, paid: number, s: CitySetup): string | null
+  qty: number
+  price: number
+  /** Who ordered it, when that matters for the question. */
+  who?: string
 }
 
-export interface Group {
-  amount: number
-  members: number[]
+export interface Round {
+  venue: VenueId
+  place: string
+  friends: Friend[]
+  /** The friend the question is about, or -1 for the whole group. */
+  target: number
+  /** The setup, a sentence each. */
+  story: string[]
+  lines: Line[]
+  /** Whether the receipt prints its total. Off when the total is the question. */
+  showTotal: boolean
+  question: string
+  answer: number
+  working: string[]
 }
 
-export interface Step {
-  title: string
-  lines: string[]
-  result?: string
-}
-
-export interface Solution {
-  amounts: number[]
-  itemsSubtotal: number
-  extras: [string, number][]
-  total: number
-  /** Friends who owe the same, one input box each. Zero payers aren't in here. */
-  groups: Group[]
-  /** Friends who pay nothing (birthday, covered). */
-  zeroes: number[]
-  share: number
-  steps: Step[]
-}
-
-export interface Dinner {
+export interface DailyGame {
   date: string
   number: number
-  city: City
-  setup: CitySetup
-  restaurant: string
-  address: string
-  server: string
-  tableNo: number
-  time: string
-  friends: Friend[]
-  items: Item[]
-  solution: Solution
+  rounds: Round[]
 }
 
 export const LAUNCH_DATE = '2026-12-07'
-export const MAX_GUESSES = 5
+export const ROUNDS_PER_GAME = 5
+export const POINTS_PER_BILL = 100
+/**
+ * Timer settings: seconds a bill (0 is no timer) and points for each right bill.
+ * The shorter the clock, the more it's worth.
+ */
+export const TIMERS: readonly { seconds: number; points: number }[] = [
+  { seconds: 0, points: 100 },
+  { seconds: 60, points: 125 },
+  { seconds: 45, points: 150 },
+  { seconds: 30, points: 200 },
+  { seconds: 15, points: 300 },
+]
+/** Points for a right bill with this timer. Anything not in TIMERS counts as no timer. */
+export const pointsPerBill = (seconds: number) => TIMERS.find((t) => t.seconds === seconds)?.points ?? POINTS_PER_BILL
+export const GBP: Money = { symbol: '£', minor: 2 }
+
+export const VENUES: Record<VenueId, { name: string; emoji: string; places: string[] }> = {
+  dinner: { name: 'Dinner', emoji: '🍝', places: ['The Wonky Goose', 'Smoke & Salt', 'The Dog & Trombone', 'Corner Bistro', 'The Dining Room', 'Plates & Mates'] },
+  cafe: { name: 'Café', emoji: '☕', places: ['Bean There', 'The Daily Grind', 'Brew & Bun', 'Flat White Lies'] },
+  pub: { name: 'Pub', emoji: '🍺', places: ['The Crown & Crumpet', 'The Pearly King', 'The Hare & Hangover', 'The Rusty Anchor'] },
+  club: { name: 'Club', emoji: '🪩', places: ['Basement 45', 'Fabrique', 'The Glitter Box', 'Night Owl'] },
+  takeaway: { name: 'Takeaway', emoji: '🥡', places: ['Night Bite', 'Munchies Express', 'The 24 Hour Kitchen'] },
+  brunch: { name: 'Brunch', emoji: '🥂', places: ['Eggs & Bubbles', 'The Avo Club', 'Sunday Best', 'Brunch Club E8'] },
+}
+
+/*
+ * The regulars: 25 friends with fixed names and looks, so the same faces keep turning up
+ * across the week. Skin 0 to 4 runs light to dark. Hair: 0 dark brown, 1 brown, 2 auburn,
+ * 3 blonde, 4 black, 5 grey, 6 ginger. Shirts are 8 colours.
+ */
+type Regular = readonly [name: string, look: Look]
+const L = (skin: number, hair: number, hairStyle: HairStyle, shirt: number, extra: Partial<Look> = {}): Look => ({
+  skin, hair, hairStyle, shirt, glasses: false, ...extra,
+})
+export const CAST: readonly Regular[] = [
+  ['Priya', L(2, 4, 'long', 5, { earrings: true })],
+  ['Mei', L(0, 4, 'bob', 6, { glasses: true })],
+  ['Rosa', L(1, 1, 'long', 0, { earrings: true })],
+  ['Zara', L(3, 4, 'bun', 4, { earrings: true })],
+  ['Nia', L(4, 4, 'afro', 2, { earrings: true })],
+  ['Ivy', L(0, 3, 'long', 3)],
+  ['Hana', L(1, 0, 'bob', 7)],
+  ['Noor', L(2, 4, 'hijab', 1)],
+  ['Bea', L(0, 6, 'bun', 3, { glasses: true })],
+  ['Amara', L(4, 4, 'bun', 7, { earrings: true })],
+  ['Esme', L(0, 2, 'bob', 4)],
+  ['Ines', L(1, 0, 'long', 6, { earrings: true })],
+  ['Tom', L(0, 1, 'short', 1)],
+  ['Kofi', L(4, 4, 'short', 2, { beard: true })],
+  ['Ali', L(2, 4, 'short', 3, { beard: true })],
+  ['Dev', L(2, 4, 'spiky', 7)],
+  ['Finn', L(0, 6, 'short', 3)],
+  ['Leo', L(1, 0, 'spiky', 0)],
+  ['Raj', L(3, 5, 'bald', 1, { glasses: true })],
+  ['Yusuf', L(3, 4, 'short', 6, { beard: true })],
+  ['Olu', L(4, 4, 'cap', 4)],
+  ['Luca', L(1, 0, 'short', 5, { beard: true })],
+  ['Gus', L(0, 5, 'bald', 2, { beard: true })],
+  ['Theo', L(0, 3, 'cap', 0, { glasses: true })],
+  ['Sam', L(2, 1, 'short', 4, { glasses: true })],
+]
 
 const pick = <T>(r: Rng, a: readonly T[]): T => a[Math.floor(r() * a.length)]!
 const shuffle = <T>(r: Rng, a: readonly T[]): T[] => {
@@ -149,8 +141,10 @@ const shuffle = <T>(r: Rng, a: readonly T[]): T[] => {
   }
   return out
 }
+const between = (r: Rng, lo: number, hi: number) => lo + Math.floor(r() * (hi - lo + 1))
 const sum = (a: number[]) => a.reduce((x, y) => x + y, 0)
-export const lineTotal = (it: Item) => it.price * it.qty
+export const lineTotal = (l: Line) => l.price * l.qty
+const F = (x: number) => formatMoney(x, GBP)
 
 export function dinnerNumber(date: string): number {
   return Math.round((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${LAUNCH_DATE}T00:00:00Z`)) / 864e5) + 1
@@ -161,13 +155,13 @@ export function previousDate(date: string): string {
   return new Date(Date.parse(`${date}T00:00:00Z`) - 864e5).toISOString().slice(0, 10)
 }
 
-export function formatMoney(amount: number, money: Money, withSymbol = true): string {
+export function formatMoney(amount: number, money: Money = GBP, withSymbol = true): string {
   const f = new Intl.NumberFormat('en-GB', { minimumFractionDigits: money.minor, maximumFractionDigits: money.minor })
   return (amount < 0 ? '−' : '') + (withSymbol ? money.symbol : '') + f.format(Math.abs(amount) / 10 ** money.minor)
 }
 
 /** Reads "12.50", "£12.50", "12,50" or "1,234.50" into minor units. Null if it isn't a number. */
-export function parseMoney(text: string, money: Money): number | null {
+export function parseMoney(text: string, money: Money = GBP): number | null {
   let t = text.replace(/[^\d.,]/g, '')
   if (!/\d/.test(t)) return null
   if (t.includes(',') && !t.includes('.') && /,\d{1,2}$/.test(t)) t = t.replace(/,(\d{1,2})$/, '.$1')
@@ -177,622 +171,292 @@ export function parseMoney(text: string, money: Money): number | null {
   return Number.isFinite(v) ? Math.round(v * 10 ** money.minor) : null
 }
 
-const menu = (rows: [string, number, ('v' | '')?][]): MenuItem[] =>
-  rows.map(([name, price, v]) => ({ name, price, veg: v === 'v' }))
-
-const usd: Money = { symbol: '$', minor: 2 }
-const gbp: Money = { symbol: '£', minor: 2 }
-const eur: Money = { symbol: '€', minor: 2 }
-
-/** NYC: 8.875% sales tax and the tip both go on the pre-tax subtotal. Every $8 of food costs this much. */
-const per8 = (s: CitySetup) => (800 * (108875 + (s.tip ?? 20) * 1000)) / 100000
-
-export const CITIES: City[] = [
-  {
-    id: 'nyc',
-    name: 'New York',
-    flag: '🇺🇸',
-    money: usd,
-    chunk: 800,
-    roundStep: 1000,
-    restaurants: [
-      ['THE LUCKY ELBOW', '214 BLEECKER ST, NEW YORK NY'],
-      ["PAPPY'S CHOPHOUSE", '88 ORCHARD ST, NEW YORK NY'],
-      ['DINER DELUXE', '1120 2ND AVE, NEW YORK NY'],
-      ['NOHO TAVERN & GRILL', '31 GREAT JONES ST, NEW YORK NY'],
-    ],
-    servers: ['DESTINY', 'MIKE R', 'JAYDEN', 'CARLA', 'TONY'],
-    water: 'Tap water',
-    menu: {
-      mains: menu([
-        ['Smash burger', 2400], ['Steak frites', 4200], ['Chicken parm', 3200], ['Spicy rigatoni', 2800, 'v'],
-        ['Mushroom risotto', 3000, 'v'], ['Fish tacos', 2600], ['Braised short rib', 4400], ['Lobster roll', 3800],
-        ['Eggplant parm', 2700, 'v'], ['Cacio e pepe', 2500, 'v'], ['Half roast chicken', 3100], ['Kale caesar', 1900, 'v'],
-        ['Pastrami on rye', 2300],
-      ]),
-      sides: menu([
-        ['Mac & cheese', 1200, 'v'], ['Side salad', 900, 'v'], ['NY cheesecake', 1400, 'v'], ['Brownie sundae', 1300, 'v'],
-        ['Clam chowder', 1100],
-      ]),
-      shared: menu([
-        ['Truffle fries', 1400], ['Burrata', 2100], ['Buffalo wings', 1900], ['Fried calamari', 1800],
-        ['Mozzarella sticks', 1300], ['Guac & chips', 1600], ['Shishito peppers', 1200], ['Pretzel & beer cheese', 1500],
-      ]),
-      drinks: menu([
-        ['IPA', 900], ['Lager', 800], ['Margarita', 1700], ['Old fashioned', 1900], ['Negroni', 1800],
-        ['Espresso martini', 1900], ['Diet Coke', 400], ['Lemonade', 600], ['Iced tea', 500], ['Ginger ale', 500],
-      ]),
-      glasses: menu([['Glass of pinot noir', 1600], ['Glass of sauv blanc', 1500]]),
-      bottles: menu([
-        ['Napa cabernet', 12000], ['Barolo', 14000], ['Champagne', 16000], ['Sancerre', 8800], ['Malbec', 7200],
-        ['Chianti riserva', 9600],
-      ]),
-    },
-    setup: (r) => ({ tip: pick(r, [18, 20, 22]) }),
-    multiplier: (s) => [108875 + (s.tip ?? 20) * 1000, 100000],
-    coverPerHead: () => 0,
-    extras: (sub, s) => [
-      ['Sales tax 8.875%', (sub * 8875) / 100000],
-      [`Tip ${s.tip}% (pre-tax)`, (sub * (s.tip ?? 20)) / 100],
-    ],
-    onTop: ', plus tax and tip on it',
-    howBills: (s) => [
-      'Menu prices are before tax. Welcome to America.',
-      'Sales tax is 8.875% of the subtotal.',
-      `Tip is ${s.tip}% of the subtotal before tax, and it's already on the receipt.`,
-      'Everyone pays tax and tip on their own bit, at the same rate.',
-    ],
-    shortcut: (s) =>
-      `Every $8 on the menu costs ${formatMoney(per8(s), usd)} once tax and tip land, and every rule-based bit tonight is a whole number of $8s.`,
-    addOn: (base, paid, s) =>
-      `${formatMoney(base, usd)} is ${base / 800} × $8, and each $8 costs ${formatMoney(per8(s), usd)}: ${base / 800} × ${formatMoney(per8(s), usd)} = ${formatMoney(paid, usd)}`,
-  },
-  {
-    id: 'ldn',
-    name: 'London',
-    flag: '🇬🇧',
-    money: gbp,
-    chunk: 8,
-    roundStep: 1000,
-    restaurants: [
-      ['THE DOG & TROMBONE', '14 CAMDEN PASSAGE, LONDON N1'],
-      ['THE PEARLY KING', '221 BETHNAL GREEN RD, LONDON E2'],
-      ['THE CROWN & CRUMPET', '9 BOROUGH HIGH ST, LONDON SE1'],
-      ['THE WONKY GOOSE', '62 STOKE NEWINGTON CHURCH ST, N16'],
-    ],
-    servers: ['DAZ', 'MAGDA', 'CHLOE', 'OBI', 'SIOBHAN'],
-    water: 'Tap water',
-    menu: {
-      mains: menu([
-        ['Fish & chips', 1950], ['Sunday roast', 2400], ['Pie & mash', 1750], ['Chicken tikka masala', 1650],
-        ['Steak & ale pie', 1800], ['Mushroom Wellington', 2100, 'v'], ['Bangers & mash', 1600],
-        ['Halloumi burger', 1500, 'v'], ['Veggie roast', 1900, 'v'], ["Ploughman's", 1400, 'v'], ['Ribeye', 3200],
-      ]),
-      sides: menu([
-        ['Sticky toffee pud', 800, 'v'], ['Cauliflower cheese', 600, 'v'], ['Eton mess', 750, 'v'],
-        ['Mushy peas', 400, 'v'], ['Soup of the day', 700, 'v'],
-      ]),
-      shared: menu([
-        ['Chips for the table', 550], ['Scotch eggs', 900], ['Sourdough & butter', 600], ['Halloumi fries', 800],
-        ['Pork scratchings', 400], ['Padrón peppers', 700], ['Onion rings', 600],
-      ]),
-      drinks: menu([
-        ['Pint of lager', 680], ['Pint of IPA', 720], ['Guinness', 690], ['Gin & tonic', 950], ['Aperol spritz', 1100],
-        ['Cider', 650], ['Diet Coke', 320], ['Lime & soda', 250], ['Elderflower presse', 380],
-      ]),
-      glasses: menu([['Glass of rosé', 850], ['Glass of Malbec', 900]]),
-      bottles: menu([
-        ['Rioja', 3800], ['Chablis', 5200], ['Malbec', 3400], ['Sancerre', 5800], ['Champagne', 7600], ['Picpoul', 3200],
-      ]),
-    },
-    setup: () => ({}),
-    multiplier: () => [9, 8],
-    coverPerHead: () => 0,
-    extras: (sub) => [['Service 12.5% (optional)', sub / 8]],
-    onTop: ', plus 12.5% service on it',
-    howBills: () => [
-      'VAT is already in the menu prices. Never add it.',
-      'A 12.5% service charge goes on the subtotal. It says "optional". This lot always pay it.',
-      'Everyone pays service on their own bit.',
-    ],
-    shortcut: () =>
-      '12.5% is one eighth: divide by 8 and add it on, so £8 becomes £9. Every rule-based bit tonight divides by 8 cleanly.',
-    addOn: (base, paid) =>
-      `${formatMoney(base, gbp)} + one eighth for service (${formatMoney(base / 8, gbp)}) = ${formatMoney(paid, gbp)}`,
-  },
-  {
-    id: 'rom',
-    name: 'Rome',
-    flag: '🇮🇹',
-    money: eur,
-    chunk: 1,
-    roundStep: 1000,
-    restaurants: [
-      ['OSTERIA DEL GATTO PIGRO', 'VIA DEL MORO 14, ROMA'],
-      ['TRATTORIA LA FORCHETTA STORTA', 'VIA OSTIENSE 112, ROMA'],
-      ['DA FRANCO AL VICOLETTO', 'VICOLO DEL CINQUE 9, ROMA'],
-    ],
-    servers: ['FRANCO', 'GIULIA', 'MARCO', 'NONNA ROSA'],
-    water: 'Acqua del rubinetto',
-    menu: {
-      mains: menu([
-        ['Cacio e pepe', 1200, 'v'], ['Carbonara', 1300], ['Amatriciana', 1250], ['Saltimbocca', 1800],
-        ['Pizza margherita', 900, 'v'], ['Pizza diavola', 1100], ['Gnocchi al pomodoro', 1100, 'v'],
-        ['Coda alla vaccinara', 1700], ['Abbacchio', 1900], ['Gricia', 1200], ['Parmigiana', 1300, 'v'],
-      ]),
-      sides: menu([
-        ['Tiramisù', 650, 'v'], ['Panna cotta', 600, 'v'], ['Cicoria ripassata', 550, 'v'],
-        ['Carciofo alla romana', 700, 'v'], ['Gelato', 500, 'v'],
-      ]),
-      shared: menu([
-        ['Supplì (4)', 1000], ['Carciofi alla giudia', 800], ['Fiori di zucca', 900], ['Bruschetta', 650],
-        ['Tagliere misto', 1800], ['Puntarelle', 750],
-      ]),
-      drinks: menu([
-        ['Spritz', 800], ['Peroni', 500], ['Negroni', 1000], ['Limoncello', 400], ['Coca-Cola', 350],
-        ['Acqua frizzante', 300], ['Chinotto', 350],
-      ]),
-      glasses: menu([['Calice di rosso', 600], ['Calice di bianco', 550]]),
-      bottles: menu([
-        ['Brunello', 6500], ['Barolo', 7500], ['Chianti Classico', 3200], ['Frascati', 2200], ['Amarone', 8000],
-        ['Montepulciano', 2600],
-      ]),
-    },
-    setup: (r) => ({ cover: pick(r, [250, 300]) }),
-    multiplier: () => [1, 1],
-    coverPerHead: (s) => s.cover ?? 0,
-    extras: (_sub, s, n) => [[`Coperto ${n} × ${formatMoney(s.cover ?? 0, eur)}`, n * (s.cover ?? 0)]],
-    onTop: '',
-    howBills: (s) => [
-      'No tax to add and no tip expected. Prices are prices.',
-      `Coperto is a cover charge of ${formatMoney(s.cover ?? 0, eur)} a head, for the bread, the tablecloth and the honour of sitting down.`,
-      "Everyone's coperto counts as their own item, and as food.",
-    ],
-    shortcut: () => 'No percentages tonight. Add, split, and remember the coperto.',
-    addOn: () => null,
-  },
+// Menus, in pence. Kept to round-ish prices so the sums work in your head.
+type Dish = readonly [string, number]
+const DINNER_MAINS: Dish[] = [
+  ['Fish & chips', 1600], ['Steak frites', 2400], ['Mushroom risotto', 1450], ['Chicken katsu', 1500],
+  ['Lamb curry', 1700], ['Burger', 1400], ['Carbonara', 1350], ['Veggie Wellington', 1800], ['Ribeye', 2800],
+  ['Sea bass', 2100], ['Halloumi salad', 1200], ['Pie & mash', 1500],
 ]
-
-export const BADGES: Record<BadgeId, { emoji: string; name: string }> = {
-  easy: { emoji: '🤷', name: 'Easy-going' },
-  fair: { emoji: '⚖️', name: 'Fair-minded' },
-  teetotal: { emoji: '🚫🍺', name: 'Teetotal and strict' },
-  tight: { emoji: '🧾', name: 'Tight' },
-  generous: { emoji: '💸', name: 'Generous' },
-  wine: { emoji: '🍷', name: 'Wine guy' },
-  birthday: { emoji: '🎂', name: 'Birthday' },
-}
-
-const SPECIALS: BadgeId[] = ['fair', 'teetotal', 'tight', 'generous', 'wine', 'birthday']
-
-const NAMES = [
-  'Jo', 'Tom', 'Sam', 'Priya', 'Kofi', 'Mei', 'Ali', 'Rosa', 'Dev', 'Ana', 'Finn', 'Zara', 'Leo', 'Nia', 'Raj', 'Ivy',
-  'Max', 'Yusuf', 'Hana', 'Olu', 'Bea', 'Kit', 'Luca', 'Ines', 'Tariq', 'Noor', 'Cal', 'Femi',
+const DINNER_DRINKS: Dish[] = [['Pint', 650], ['Glass of red', 800], ['Glass of white', 750], ['G&T', 900], ['Spritz', 950]]
+const DINNER_SHARED: Dish[] = [['Garlic bread', 600], ['Chips', 500], ['Calamari', 900], ['Nachos', 1200], ['Olives', 450], ['Halloumi fries', 800]]
+const COFFEES: Dish[] = [['Flat white', 340], ['Oat latte', 380], ['Cappuccino', 350], ['Americano', 300], ['Chai latte', 360], ['Mocha', 390]]
+const PASTRIES: Dish[] = [['Croissant', 280], ['Cinnamon bun', 350], ['Banana bread', 320], ['Pain au chocolat', 300], ['Toastie', 650]]
+const PUB_DRINKS: Dish[] = [['Pint of lager', 680], ['Pint of IPA', 720], ['Guinness', 690], ['Cider', 650], ['G&T', 950], ['Lime & soda', 250], ['Small white wine', 700]]
+const CLUB_BOTTLES: Dish[] = [['Bottle of prosecco', 6000], ['Bottle of vodka', 12000], ['Bottle of champagne', 15000], ['Bucket of beers', 4800]]
+const TAKEAWAY_MAINS: Dish[] = [
+  ['Chicken tikka', 1150], ['Lamb bhuna', 1250], ['Sweet & sour chicken', 950], ['Pad thai', 1100], ['Margherita', 1200],
+  ['Pepperoni pizza', 1400], ['Bao (3)', 900],
 ]
+const TAKEAWAY_SIDES: Dish[] = [['Egg fried rice', 450], ['Naan', 350], ['Spring rolls', 500], ['Chips', 300]]
+const BRUNCH_SIDES: Dish[] = [['Hash browns', 500], ['Extra bacon', 400], ['Avocado', 300], ['Halloumi', 450], ['Mushrooms', 350]]
 
-const REASONS: Record<string, string[]> = {
-  easy: [
-    "{n} said 'just split it' before the menus arrived.",
-    '{n} is just happy to be out of the house.',
-    "{n} has never once checked a bill and isn't starting now.",
-    '{n} came for the vibes, not the arithmetic.',
-    "{n} is too full to argue about money.",
-  ],
-  fair: [
-    '{n} ordered light and would like that noted.',
-    '{n} keeps a spreadsheet for fun. Respect.',
-    '{n} believes in fairness, and in itemised receipts.',
-    "{n} has a calculator app open under the table. It's fine.",
-  ],
-  teetotal: [
-    "{n} is running a half marathon on Sunday.",
-    "{n} doesn't drink, never has, and is still the loudest one here.",
-    '{n} is driving everyone home. Legend.',
-  ],
-  tight: [
-    "{n}'s between jobs right now, so just their own plate tonight.",
-    '{n} is saving for a flat deposit. Every penny counts.',
-    "{n} is off travelling next month and on a proper budget.",
-    '{n} just paid a vet bill the size of a car. Own plate only.',
-  ],
-  half: ["{n} just got promoted and won't stop mentioning it."],
-  quarter: ['{n} owes everyone from last time and knows it.'],
-  round: ['Payday was yesterday and {n} is feeling flush.'],
-  cover: ['{n} keeps saying "I\'ve got {o}", and means it.'],
-  wine: [
-    "{n} wanted the expensive wine, so {n}'s covering all the wine.",
-    "{n} insisted on 'something decent' off the wine list. Fair enough: {n} pays for it.",
-  ],
-  birthday: ["It's {n}'s birthday! Nobody lets the birthday person pay."],
-  covered: ['{n} is sorted tonight. {o} said "I\'ve got {n}".'],
+const line = (d: Dish, who?: string, qty = 1): Line => ({ name: d[0], price: d[1], qty, who })
+
+interface Ctx {
+  r: Rng
+  /** Regulars already out today, so every bill has new faces. */
+  used: Set<string>
 }
 
-function randomLook(r: Rng): Look {
-  return {
-    skin: Math.floor(r() * 5),
-    hair: Math.floor(r() * 7),
-    hairStyle: pick(r, ['short', 'long', 'bun', 'afro', 'bald', 'spiky', 'cap'] as const),
-    shirt: Math.floor(r() * 8),
-    glasses: r() < 0.25,
-  }
+/** n regulars for a bill, avoiding anyone already out today where possible. */
+function gang(ctx: Ctx, n: number): Friend[] {
+  const free = CAST.filter(([name]) => !ctx.used.has(name))
+  const picked = shuffle(ctx.r, free.length >= n ? free : CAST).slice(0, n)
+  for (const [name] of picked) ctx.used.add(name)
+  return picked.map(([name, look]) => ({ name, look: { ...look } }))
 }
 
-function makeItem(m: MenuItem, kind: Kind, owner: number | null, opts: { qty?: number; wine?: boolean } = {}): Item {
-  return { name: m.name, price: m.price, qty: opts.qty ?? 1, kind, wine: opts.wine ?? false, owner }
-}
+const plus = (parts: number[]) => (parts.length > 1 ? `${parts.map(F).join(' + ')} = ${F(sum(parts))}` : F(parts[0] ?? 0))
 
-function addItem(list: Item[], it: Item) {
-  const same = list.find((x) => x.name === it.name)
-  if (same) same.qty += it.qty
-  else list.push(it)
-}
+type DinnerKind = 'fair' | 'birthday' | 'teetotal' | 'tight'
+type Gen = (ctx: Ctx, kind?: DinnerKind) => Omit<Round, 'venue' | 'place'> | null
 
-function order(r: Rng, city: City, f: Friend, seat: number, wineGuy: boolean): Item[] {
-  const M = city.menu
-  const out: Item[] = [makeItem(pick(r, f.veg ? M.mains.filter((m) => m.veg) : M.mains), 'food', seat)]
-  if (r() < 0.35) out.push(makeItem(pick(r, f.veg ? M.sides.filter((m) => m.veg) : M.sides), 'food', seat))
-  if (f.badge === 'teetotal') {
-    out.push({ name: city.water, price: 0, qty: 1, kind: 'drink', wine: false, owner: seat })
-    return out
-  }
-  const pool = wineGuy
-    ? M.drinks.map((m) => makeItem(m, 'drink', seat))
-    : [...M.drinks.map((m) => makeItem(m, 'drink', seat)), ...M.glasses.map((m) => makeItem(m, 'drink', seat, { wine: true }))]
-  const drinks = r() < 0.12 ? 0 : r() < 0.4 ? 2 : 1
-  for (let j = 0; j < drinks; j++) addItem(out, { ...pick(r, pool) })
-  return out
-}
+/** Dinner: everyone has a main, some have a drink, and something for the table. */
+const dinner: Gen = (ctx, kind = 'fair') => {
+  const { r } = ctx
+  const n = between(r, 3, 4)
+  const friends = gang(ctx, n)
+  const t = Math.floor(r() * n)
+  const other = (t + 1 + Math.floor(r() * (n - 1))) % n
+  const mains = friends.map((f) => line(pick(r, DINNER_MAINS), f.name))
+  const drinks = friends.flatMap((f, i) => (kind === 'teetotal' && i === t) || r() < 0.4 ? [] : [line(pick(r, DINNER_DRINKS), f.name)])
+  const shared = line(pick(r, DINNER_SHARED))
+  const lines = [...mains, ...drinks, shared]
+  const total = sum(lines.map(lineTotal))
+  const own = (i: number) => lines.filter((l) => l.who === friends[i]!.name).map(lineTotal)
+  const T = friends[t]!.name
 
-function roundAmount(total: number, n: number, city: City): number {
-  return Math.ceil(((total / n) * 1.5) / city.roundStep) * city.roundStep
-}
-
-interface Core {
-  city: City
-  setup: CitySetup
-  friends: Friend[]
-  items: Item[]
-}
-
-/** Works out what everyone owes, or null if this dinner doesn't come out to exact money or isn't a fair puzzle. */
-export function solve(core: Core): Solution | null {
-  const { city, setup, friends, items } = core
-  const F = (x: number) => formatMoney(x, city.money)
-  const n = friends.length
-  const [mn, md] = city.multiplier(setup)
-  const cover = city.coverPerHead(setup)
-  const withExtras = (b: number) => ((b * mn) % md === 0 ? (b * mn) / md : NaN)
-  const ruleBased = (b: number) => (Number.isInteger(b) && b > 0 && b % city.chunk === 0 ? withExtras(b) : NaN)
-
-  const own = friends.map((_, i) => sum(items.filter((it) => it.owner === i).map(lineTotal)) + cover)
-  const tableItems = items.filter((it) => it.owner === null && it.kind === 'food')
-  const tableFood = sum(tableItems.map(lineTotal))
-  const wineItems = items.filter((it) => it.wine)
-  const wine = sum(wineItems.map(lineTotal))
-  const allFood = sum(items.filter((it) => it.kind === 'food').map(lineTotal)) + n * cover
-  const itemsSubtotal = sum(items.map(lineTotal))
-  const baseTotal = itemsSubtotal + n * cover
-  if (baseTotal % city.chunk) return null
-  const extras = city.extras(itemsSubtotal, setup, n)
-  if (extras.some(([, a]) => !Number.isInteger(a))) return null
-  const total = itemsSubtotal + sum(extras.map((e) => e[1]))
-  if (withExtras(baseTotal) !== total) return null
-
-  const amounts: number[] = friends.map(() => NaN)
-  const base: number[] = friends.map(() => NaN)
-  const splitters: number[] = []
-  let wineIdx = -1
-  let winePaid = 0
-  friends.forEach((f, i) => {
-    switch (f.badge) {
-      case 'tight':
-        base[i] = own[i]!
-        amounts[i] = ruleBased(base[i]!)
-        break
-      case 'fair':
-        base[i] = own[i]! + tableFood / n
-        amounts[i] = ruleBased(base[i]!)
-        break
-      case 'teetotal':
-        base[i] = allFood / n
-        amounts[i] = ruleBased(base[i]!)
-        break
-      case 'birthday':
-        amounts[i] = 0
-        break
-      case 'wine':
-        wineIdx = i
-        base[i] = wine
-        winePaid = ruleBased(wine)
-        splitters.push(i)
-        break
-      case 'generous':
-        if (f.mode === 'half') amounts[i] = total / 2
-        else if (f.mode === 'quarter') amounts[i] = total / 4
-        else if (f.mode === 'round') amounts[i] = roundAmount(total, n, city)
-        else splitters.push(i)
-        break
-      default:
-        splitters.push(i)
-    }
-  })
-  const fixed = friends.map((_, i) => i).filter((i) => !splitters.includes(i))
-  if (fixed.some((i) => !Number.isInteger(amounts[i])) || !Number.isInteger(winePaid)) return null
-  const left = total - sum(fixed.map((i) => amounts[i]!)) - winePaid
-  const k = splitters.length
-  if (k === 0 || left <= 0 || left % k) return null
-  const share = left / k
-  for (const i of splitters) {
-    const f = friends[i]!
-    amounts[i] = f.badge === 'wine' ? winePaid + share : f.badge === 'generous' ? 2 * share : f.coveredBy !== undefined ? 0 : share
-  }
-
-  // Is this a fair puzzle? Exact money, adds up, nobody absurd, groups make sense.
-  if (amounts.some((a) => !Number.isInteger(a) || a < 0)) return null
-  if (sum(amounts) !== total) return null
-  const avg = total / n
-  if (share < 0.45 * avg || share > 2.2 * avg) return null
-  for (const i of fixed) {
-    const f = friends[i]!
-    if (f.badge !== 'birthday' && amounts[i]! < 0.2 * avg) return null
-  }
-  const g = friends.findIndex((f) => f.badge === 'generous')
-  if (g >= 0) {
-    const others = amounts.filter((_, i) => i !== g)
-    if (amounts[g]! <= Math.max(...others) || amounts[g]! > 0.6 * total) return null
-  }
-  const roleKey = (f: Friend) => `${f.badge}:${f.mode ?? ''}:${f.coveredBy ?? ''}`
-  const byAmount = new Map<number, number[]>()
-  friends.forEach((_, i) => {
-    if (amounts[i]! > 0) byAmount.set(amounts[i]!, [...(byAmount.get(amounts[i]!) ?? []), i])
-  })
-  const groups: Group[] = [...byAmount].map(([amount, members]) => ({ amount, members }))
-  groups.sort((a, b) => a.members[0]! - b.members[0]!)
-  if (groups.length < 2 || groups.length > 4) return null
-  if (groups.some((gr) => new Set(gr.members.map((i) => roleKey(friends[i]!))).size > 1)) return null
-  const zeroes = friends.map((_, i) => i).filter((i) => amounts[i] === 0)
-
-  // The working, line by line.
-  const steps: Step[] = []
-  const name = (i: number) => friends[i]!.name
-  const ownParts = (i: number) => [
-    ...items.filter((it) => it.owner === i && it.price > 0).map((it) => `${it.qty > 1 ? `${it.qty} × ` : ''}${it.name} ${F(lineTotal(it))}`),
-    ...(cover ? [`coperto ${F(cover)}`] : []),
-  ]
-  const addOn = (b: number, paid: number) => {
-    const line = city.addOn(b, paid, setup)
-    return line ? [line] : []
-  }
-  steps.push({
-    title: 'The bill',
-    lines: [`Subtotal ${F(itemsSubtotal)}`, ...extras.map(([label, a]) => `${label}: ${F(a)}`)],
-    result: `Total ${F(total)}`,
-  })
-  if (friends.some((f) => f.badge === 'fair')) {
-    steps.push({
-      title: 'Food for the table',
-      lines: [`${tableItems.map((it) => F(lineTotal(it))).join(' + ')} = ${F(tableFood)}`],
-      result: `÷ ${n} people = ${F(tableFood / n)} each`,
-    })
-  }
-  if (friends.some((f) => f.badge === 'teetotal')) {
-    const seatFood = friends.map((_, i) => sum(items.filter((it) => it.owner === i && it.kind === 'food').map(lineTotal)))
-    steps.push({
-      title: 'All the food',
-      lines: [
-        `Everyone's food: ${seatFood.map(F).join(' + ')} = ${F(sum(seatFood))}`,
-        ...(tableFood ? [`Plus the table's food ${F(tableFood)}`] : []),
-        ...(cover ? [`Plus coperto ${n} × ${F(cover)} = ${F(n * cover)}`] : []),
-        `All the food: ${F(allFood)}`,
-      ],
-      result: `÷ ${n} people = ${F(allFood / n)} each`,
-    })
-  }
-  friends.forEach((f, i) => {
-    const pays = `${f.name} pays ${F(amounts[i]!)}`
-    switch (f.badge) {
-      case 'tight':
-        steps.push({ title: `🧾 ${f.name}`, lines: [`Own items: ${ownParts(i).join(' + ')} = ${F(own[i]!)}`, ...addOn(base[i]!, amounts[i]!)], result: pays })
-        break
-      case 'fair':
-        steps.push({
-          title: `⚖️ ${f.name}`,
-          lines: [
-            `Own items: ${ownParts(i).join(' + ')} = ${F(own[i]!)}`,
-            `Plus a share of the table: ${F(own[i]!)} + ${F(tableFood / n)} = ${F(base[i]!)}`,
-            ...addOn(base[i]!, amounts[i]!),
-          ],
-          result: pays,
-        })
-        break
-      case 'teetotal':
-        steps.push({ title: `🚫🍺 ${f.name}`, lines: [`Nothing for drinks. A share of all the food: ${F(base[i]!)}`, ...addOn(base[i]!, amounts[i]!)], result: pays })
-        break
-      case 'birthday':
-        steps.push({ title: `🎂 ${f.name}`, lines: ["It's their birthday."], result: `${f.name} pays nothing` })
-        break
-      case 'generous':
-        if (f.mode === 'half') steps.push({ title: `💸 ${f.name}`, lines: [`Half of ${F(total)}`], result: pays })
-        if (f.mode === 'quarter') steps.push({ title: `💸 ${f.name}`, lines: [`A quarter of ${F(total)}`], result: pays })
-        if (f.mode === 'round') steps.push({ title: `💸 ${f.name}`, lines: [`Puts in a round ${F(amounts[i]!)}`], result: pays })
-        break
-      case 'wine':
-        steps.push({
-          title: `🍷 ${f.name}'s wine`,
-          lines: [`${wineItems.map((it) => `${it.qty > 1 ? `${it.qty} × ` : ''}${it.name} ${F(lineTotal(it))}`).join(' + ')} = ${F(wine)}`, ...addOn(wine, winePaid)],
-          result: `The wine comes to ${F(winePaid)}`,
-        })
-        break
-    }
-  })
-  const taken = [...fixed.filter((i) => amounts[i]! > 0).map((i) => amounts[i]!), ...(wineIdx >= 0 ? [winePaid] : [])]
-  const splitLines = [
-    taken.length ? `${F(total)} − ${taken.map(F).join(' − ')} = ${F(left)}` : `Nobody has a rule, so it's all ${F(left)}`,
-  ]
-  splitLines.push(`${F(left)} ÷ ${k} (${splitters.map(name).join(', ')}) = ${F(share)} each`)
-  for (const i of splitters) {
-    const f = friends[i]!
-    if (f.badge === 'wine') splitLines.push(`${f.name}: ${F(winePaid)} wine + ${F(share)} = ${F(amounts[i]!)}`)
-    if (f.badge === 'generous') splitLines.push(`${f.name}: own share + ${name(f.covers!)}'s = 2 × ${F(share)} = ${F(amounts[i]!)}`)
-    if (f.coveredBy !== undefined) splitLines.push(`${f.name} pays nothing: ${name(f.coveredBy)}'s got it`)
-  }
-  steps.push({ title: 'Splitting the rest', lines: splitLines, result: `One share is ${F(share)}` })
-  steps.push({ title: 'Check', lines: [`${amounts.filter((a) => a > 0).map(F).join(' + ')} = ${F(total)}`], result: 'Matches the bill ✓' })
-
-  return { amounts, itemsSubtotal, extras, total, groups, zeroes, share, steps }
-}
-
-function tryDinner(r: Rng, city: City, date: string): Dinner | null {
-  const setup = city.setup(r)
-  const n = 4 + Math.floor(r() * 5)
-  const nSpecial = Math.min(pick(r, [1, 2, 2, 3, 3, 3]), n - 1)
-  const specials = shuffle(r, SPECIALS).slice(0, nSpecial)
-  const badges = shuffle(r, [...specials, ...Array<BadgeId>(n - nSpecial).fill('easy')])
-  const names = shuffle(r, NAMES).slice(0, n)
-  const wineSeat = badges.indexOf('wine')
-  if (wineSeat >= 0 && r() < 0.5) names[wineSeat] = 'Ben'
-  const friends: Friend[] = badges.map((badge, i) => ({ name: names[i]!, badge, veg: r() < 0.3, reason: '', look: randomLook(r) }))
-
-  const easies = friends.map((_, i) => i).filter((i) => badges[i] === 'easy')
-  const g = badges.indexOf('generous')
-  if (g >= 0) {
-    const modes: GenerousMode[] = ['half', 'round', 'cover', 'cover', ...(n >= 6 ? (['quarter'] as const) : [])]
-    const mode = pick(r, modes)
-    friends[g]!.mode = mode
-    if (mode === 'cover') {
-      const c = pick(r, easies)
-      friends[g]!.covers = c
-      friends[c]!.coveredBy = g
-    }
-  }
-
-  const M = city.menu
-  let table: Item[] | null = null
-  for (let t = 0; t < 80 && !table; t++) {
-    const dishes = shuffle(r, M.shared)
-      .slice(0, 1 + Math.floor(r() * 3))
-      .map((m) => makeItem(m, 'food', null, { qty: r() < 0.3 ? 2 : 1 }))
-    if (!badges.includes('fair') || sum(dishes.map(lineTotal)) % n === 0) table = dishes
-  }
-  if (!table) return null
-  const tableFood = sum(table.map(lineTotal))
-
-  let bottles: Item[] = []
-  if (wineSeat >= 0) {
-    let found = false
-    for (let t = 0; t < 80 && !found; t++) {
-      const picked = shuffle(r, M.bottles).slice(0, r() < 0.6 ? 1 : 2)
-      bottles = picked.map((m) => makeItem(m, 'drink', null, { wine: true, qty: picked.length === 1 && r() < 0.35 ? 2 : 1 }))
-      found = sum(bottles.map(lineTotal)) % city.chunk === 0
-    }
-    if (!found) return null
-  }
-
-  const cover = city.coverPerHead(setup)
-  const orders: Item[][] = friends.map(() => [])
-  for (let i = 0; i < n; i++) {
-    const f = friends[i]!
-    if (f.badge === 'tight' || f.badge === 'fair') {
-      let ok = false
-      for (let t = 0; t < 400 && !ok; t++) {
-        orders[i] = order(r, city, f, i, wineSeat >= 0)
-        const b = sum(orders[i]!.map(lineTotal)) + cover + (f.badge === 'fair' ? tableFood / n : 0)
-        ok = Number.isInteger(b) && b % city.chunk === 0
+  switch (kind) {
+    case 'fair': {
+      if (shared.price % n) return null
+      const mine = own(t)
+      const answer = sum(mine) + shared.price / n
+      return {
+        friends, target: t, lines, showTotal: true,
+        story: [`${T} is fair-minded: pays for what they had, plus an equal share of the ${shared.name.toLowerCase()}.`],
+        question: `What does ${T} owe?`, answer,
+        working: [`${T}'s own: ${plus(mine)}`, `${shared.name} ${F(shared.price)} ÷ ${n} = ${F(shared.price / n)}`, `${F(sum(mine))} + ${F(shared.price / n)} = ${F(answer)}`],
       }
-      if (!ok) return null
-    } else orders[i] = order(r, city, f, i, wineSeat >= 0)
-  }
-
-  // Reroll a couple of free orders until everything comes out exact.
-  const free = friends.map((_, i) => i).filter((i) => badges[i] !== 'tight' && badges[i] !== 'fair')
-  const adjusters = [...free.filter((i) => badges[i] === 'teetotal'), ...shuffle(r, free.filter((i) => badges[i] !== 'teetotal'))].slice(0, 2)
-  for (let t = 0; t < 3000; t++) {
-    if (t > 0) for (const a of adjusters) orders[a] = order(r, city, friends[a]!, a, wineSeat >= 0)
-    const items = [...orders.flat(), ...table, ...bottles]
-    const solution = solve({ city, setup, friends, items })
-    if (!solution) continue
-
-    const fill = (s: string, i: number, o?: number) => s.replaceAll('{n}', friends[i]!.name).replaceAll('{o}', o === undefined ? '' : friends[o]!.name)
-    friends.forEach((f, i) => {
-      if (f.coveredBy !== undefined) f.reason = fill(pick(r, REASONS.covered!), i, f.coveredBy)
-      else if (f.badge === 'generous') f.reason = fill(pick(r, REASONS[f.mode!]!), i, f.covers)
-      else if (f.badge === 'teetotal' && date.slice(5, 7) === '12')
-        f.reason = fill(pick(r, [...REASONS.teetotal!, `{n} is doing Dry December. Day ${Number(date.slice(8))} and thriving.`]), i)
-      else f.reason = fill(pick(r, REASONS[f.badge]!), i)
-    })
-    const [restaurant, address] = pick(r, city.restaurants)
-    return {
-      date,
-      number: dinnerNumber(date),
-      city,
-      setup,
-      restaurant: restaurant!,
-      address: address!,
-      server: pick(r, city.servers),
-      tableNo: 2 + Math.floor(r() * 30),
-      time: `${19 + Math.floor(r() * 3)}:${String(Math.floor(r() * 60)).padStart(2, '0')}`,
-      friends,
-      items,
-      solution,
+    }
+    case 'birthday': {
+      if (total % (n - 1)) return null
+      friends[other]!.birthday = true
+      const B = friends[other]!.name
+      return {
+        friends, target: t, lines, showTotal: true,
+        story: [`It's ${B}'s birthday, so ${B} pays nothing.`, 'Everyone else splits the whole bill evenly.'],
+        question: `What does ${T} owe?`, answer: total / (n - 1),
+        working: [`Total ${F(total)} ÷ ${n - 1} people = ${F(total / (n - 1))}`],
+      }
+    }
+    case 'teetotal': {
+      const food = [...mains, shared].map(lineTotal)
+      if (sum(food) % n) return null
+      return {
+        friends, target: t, lines, showTotal: true,
+        story: [`${T} doesn't drink, so pays an equal share of the food only (mains and ${shared.name.toLowerCase()}).`],
+        question: `What does ${T} owe?`, answer: sum(food) / n,
+        working: [`Food: ${plus(food)}`, `${F(sum(food))} ÷ ${n} = ${F(sum(food) / n)}`],
+      }
+    }
+    case 'tight': {
+      const mine = own(other)
+      const rest = total - sum(mine)
+      if (rest % (n - 1)) return null
+      const K = friends[other]!.name
+      return {
+        friends, target: t, lines, showTotal: true,
+        story: [`${K} is skint till payday and only pays for their own order.`, 'Everyone else splits the rest evenly.'],
+        question: `What does ${T} owe?`, answer: rest / (n - 1),
+        working: [`${K}'s order: ${plus(mine)}`, `${F(total)} − ${F(sum(mine))} = ${F(rest)}`, `${F(rest)} ÷ ${n - 1} = ${F(rest / (n - 1))}`],
+      }
     }
   }
-  return null
 }
 
-/** Today's dinner. Same date, same dinner, for everyone. */
-export function generateDinner(date: string): Dinner {
-  const city = pick(mulberry32(seedFromString(`anal-friends:${date}`)), CITIES)
-  for (let attempt = 0; attempt < 500; attempt++) {
-    const d = tryDinner(mulberry32(seedFromString(`anal-friends:${date}:${attempt}`)), city, date)
-    if (d) return d
+/** Café: one friend gets the coffees in, or pays for everything with a note. */
+const cafe: Gen = (ctx) => {
+  const { r } = ctx
+  const n = between(r, 2, 4)
+  const friends = gang(ctx, n)
+  const t = Math.floor(r() * n)
+  const T = friends[t]!.name
+  const coffees = friends.map((f) => line(pick(r, COFFEES), f.name))
+  const food = friends.flatMap((f) => (r() < 0.6 ? [line(pick(r, PASTRIES), f.name)] : []))
+  const lines = [...coffees, ...food]
+  const total = sum(lines.map(lineTotal))
+  if (r() < 0.5) {
+    const mine = food.filter((l) => l.who === T).map(lineTotal)
+    const cups = coffees.map(lineTotal)
+    const answer = sum(cups) + sum(mine)
+    return {
+      friends, target: t, lines, showTotal: true,
+      story: [`${T} said "I'll get the coffees". Everyone pays for their own food.`],
+      question: `What does ${T} pay?`, answer,
+      working: [`Coffees: ${plus(cups)}`, ...(mine.length ? [`${T}'s food: ${F(sum(mine))}`, `${F(sum(cups))} + ${F(sum(mine))} = ${F(answer)}`] : [`${T} had no food, so ${T} pays ${F(answer)}`])],
+    }
   }
-  throw new Error(`No dinner came out for ${date}`)
-}
-
-/** The friend's rule in plain words. */
-export function ruleFor(d: Dinner, i: number): string {
-  const f = d.friends[i]!
-  const n = d.friends.length
-  const on = d.city.onTop
-  const coperto = d.city.coverPerHead(d.setup) ? ' Their own coperto counts as their own item.' : ''
-  const name = (j: number | undefined) => (j === undefined ? '' : d.friends[j]!.name)
-  if (f.coveredBy !== undefined)
-    return `Would split whatever's left evenly with the others, but ${name(f.coveredBy)} is paying ${f.name}'s share. Pays nothing.`
-  switch (f.badge) {
-    case 'easy':
-      return "Splits whatever's left evenly with the other splitters, once everyone with a rule has paid."
-    case 'fair':
-      return `Pays for their own items, plus an equal share of the food for the table (÷ all ${n} at the table)${on}.${coperto}`
-    case 'teetotal':
-      return `Pays nothing towards drinks. Pays an equal share of all the food on the receipt (÷ all ${n} at the table)${on}.${coperto ? ' Coperto counts as food.' : ''}`
-    case 'tight':
-      return `Pays only for their own items${on}. Nothing for the table.${coperto}`
-    case 'wine':
-      return `Pays for every bottle of wine${on}, then joins the even split of whatever's left.`
-    case 'birthday':
-      return 'Pays nothing. Whoever is splitting the rest picks up their share.'
-    case 'generous':
-      if (f.mode === 'half') return 'Pays exactly half the bill total. Nothing more, nothing less.'
-      if (f.mode === 'quarter') return 'Pays exactly a quarter of the bill total.'
-      if (f.mode === 'round') return `Puts in exactly ${formatMoney(d.solution.amounts[i]!, d.city.money)}. Keep the change.`
-      return `Joins the even split of whatever's left, and pays ${name(f.covers)}'s even share too.`
+  const note = total <= 1800 ? 2000 : total <= 4500 ? 5000 : null
+  if (!note) return null
+  return {
+    friends, target: t, lines, showTotal: false,
+    story: [`${T} pays for everything with a ${F(note).replace('.00', '')} note.`],
+    question: `How much change does ${T} get?`, answer: note - total,
+    working: [`Total: ${plus(lines.map(lineTotal))}`, `${F(note)} − ${F(total)} = ${F(note - total)}`],
   }
 }
 
-/** What each friend pays, compared with a guess: 1 overcharged (mad), -1 undercharged (sad), 0 spot on (happy). */
-export function reactions(d: Dinner, guess: readonly number[]): number[] {
-  const { groups, amounts } = d.solution
-  return d.friends.map((_, i) => {
-    const gi = groups.findIndex((g) => g.members.includes(i))
-    if (gi < 0) return 0
-    return Math.sign(guess[gi]! - amounts[i]!)
+/** Pub: someone's round. The tab doesn't print a total, that's the question. */
+const pub: Gen = (ctx) => {
+  const { r } = ctx
+  const kinds = shuffle(r, PUB_DRINKS).slice(0, between(r, 2, 3))
+  const qtys = kinds.map(() => between(r, 1, 3))
+  const n = sum(qtys)
+  if (n < 3 || n > 6) return null
+  const friends = gang(ctx, Math.min(n, 5))
+  const t = Math.floor(r() * friends.length)
+  const T = friends[t]!.name
+  const lines = kinds.map((d, i) => line(d, undefined, qtys[i]))
+  const total = sum(lines.map(lineTotal))
+  const parts = lines.map((l) => (l.qty > 1 ? `${l.qty} × ${F(l.price)} = ${F(lineTotal(l))}` : `${l.name} ${F(l.price)}`))
+  if (r() < 0.5 || total >= 5000) {
+    return {
+      friends, target: t, lines, showTotal: false,
+      story: [`It's ${T}'s round.`],
+      question: `How much is the round?`, answer: total,
+      working: [...parts, `Together: ${F(total)}`],
+    }
+  }
+  return {
+    friends, target: t, lines, showTotal: false,
+    story: [`It's ${T}'s round, and ${T} hands over a £50 note.`],
+    question: `How much change does ${T} get?`, answer: 5000 - total,
+    working: [...parts, `Together: ${F(total)}`, `£50.00 − ${F(total)} = ${F(5000 - total)}`],
+  }
+}
+
+/** Club: one friend paid entry for everyone and a bottle for the table. Everyone pays them back. */
+const club: Gen = (ctx) => {
+  const { r } = ctx
+  const n = between(r, 3, 5)
+  const friends = gang(ctx, n)
+  const t = Math.floor(r() * n)
+  const T = friends[t]!.name
+  const entry = pick(r, [1000, 1200, 1500, 2000])
+  const bottle = pick(r, CLUB_BOTTLES)
+  if (bottle[1] % n) return null
+  const lines = [line(['Entry', entry], undefined, n), line(bottle)]
+  const answer = entry + bottle[1] / n
+  return {
+    friends, target: -1, lines, showTotal: true,
+    story: [`${T} paid everyone's entry and a ${bottle[0].toLowerCase()} for the table.`, `Everyone pays ${T} back an equal share, ${T} included.`],
+    question: `What's each person's share?`, answer,
+    working: [`Entry is ${F(entry)} each`, `${bottle[0]} ${F(bottle[1])} ÷ ${n} = ${F(bottle[1] / n)}`, `${F(entry)} + ${F(bottle[1] / n)} = ${F(answer)}`],
+  }
+}
+
+/** Takeaway: own food, with the delivery and service fees split evenly. */
+const takeaway: Gen = (ctx) => {
+  const { r } = ctx
+  const n = between(r, 3, 4)
+  const friends = gang(ctx, n)
+  const t = Math.floor(r() * n)
+  const T = friends[t]!.name
+  // A main each, and maybe a side.
+  const food = friends.flatMap((f) => {
+    const order = [pick(r, TAKEAWAY_MAINS)]
+    if (r() < 0.5) order.push(pick(r, TAKEAWAY_SIDES))
+    return order.map((d) => line(d, f.name))
   })
+  const fees = [line(['Delivery fee', pick(r, [199, 249, 299, 349])]), line(['Service fee', pick(r, [99, 149, 199])])]
+  const feeTotal = sum(fees.map(lineTotal))
+  if (feeTotal % n) return null
+  const mine = food.filter((l) => l.who === T).map(lineTotal)
+  const answer = sum(mine) + feeTotal / n
+  return {
+    friends, target: t, lines: [...food, ...fees], showTotal: true,
+    story: ['Everyone pays for their own food, and the fees are split evenly.'],
+    question: `What does ${T} owe?`, answer,
+    working: [`${T}'s food: ${plus(mine)}`, `Fees: ${plus(fees.map(lineTotal))} ÷ ${n} = ${F(feeTotal / n)}`, `${F(sum(mine))} + ${F(feeTotal / n)} = ${F(answer)}`],
+  }
 }
 
-export const FACES = { [-1]: '😢', 0: '😊', 1: '😠' } as Record<number, string>
+/** Brunch: bottomless or food only, plus extra sides split evenly. */
+const brunch: Gen = (ctx) => {
+  const { r } = ctx
+  const n = between(r, 3, 4)
+  const friends = gang(ctx, n)
+  const dry = Math.floor(r() * n)
+  const t = r() < 0.6 ? dry : (dry + 1) % n
+  const T = friends[t]!.name
+  const bottomless = pick(r, [3200, 3500, 3800])
+  const foodOnly = pick(r, [1800, 2000, 2200])
+  const sides = shuffle(r, BRUNCH_SIDES).slice(0, between(r, 1, 2)).map((d) => line(d))
+  const sideTotal = sum(sides.map(lineTotal))
+  if (sideTotal % n) return null
+  const D = friends[dry]!.name
+  const lines = [line(['Bottomless brunch', bottomless], undefined, n - 1), line(['Brunch, no booze', foodOnly], D), ...sides]
+  const mineBase = t === dry ? foodOnly : bottomless
+  const answer = mineBase + sideTotal / n
+  return {
+    friends, target: t, lines, showTotal: true,
+    story: [`${D} isn't drinking, so has the brunch without the booze.`, 'Extra sides are split evenly.'],
+    question: `What does ${T} owe?`, answer,
+    working: [`${T}'s brunch: ${F(mineBase)}`, `Sides: ${plus(sides.map(lineTotal))} ÷ ${n} = ${F(sideTotal / n)}`, `${F(mineBase)} + ${F(sideTotal / n)} = ${F(answer)}`],
+  }
+}
 
-export function shareText(d: Dinner, guesses: readonly (readonly number[])[], won: boolean, seconds: number): string {
-  const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
-  const rows = guesses.map((g) => reactions(d, g).map((x) => FACES[x]).join(''))
-  return [`Anal Friends #${d.number} ${d.city.flag} ${d.city.name} · ${won ? guesses.length : 'X'}/${MAX_GUESSES} · ${time}`, ...rows].join('\n')
+const GENERATORS: Record<VenueId, Gen> = { dinner, cafe, pub, club, takeaway, brunch }
+
+/** Today's five bills. Same date, same game, for everyone. A variant serves a different game, for testing. */
+export function generateGame(date: string, variant = ''): DailyGame {
+  const r = mulberry32(seedFromString(`anal-friends:v3:${date}${variant ? `:${variant}` : ''}`))
+  const dinners = between(r, 2, 4)
+  const others = shuffle(r, ['cafe', 'pub', 'club', 'takeaway', 'brunch'] as VenueId[]).slice(0, ROUNDS_PER_GAME - dinners)
+  const order = shuffle(r, [...Array<VenueId>(dinners).fill('dinner'), ...others])
+  const dinnerKinds = shuffle(r, ['fair', 'birthday', 'teetotal', 'tight'] as DinnerKind[])
+  const ctx: Ctx = { r, used: new Set() }
+  let d = 0
+  const usedPlaces = new Set<string>()
+  const rounds = order.map((venue) => {
+    const kind = venue === 'dinner' ? dinnerKinds[d++] : undefined
+    for (let attempt = 0; attempt < 500; attempt++) {
+      const before = new Set(ctx.used)
+      const made = GENERATORS[venue](ctx, kind)
+      if (made && Number.isInteger(made.answer) && made.answer > 0) {
+        const places = VENUES[venue].places.filter((p) => !usedPlaces.has(p))
+        const place = pick(r, places.length ? places : VENUES[venue].places)
+        usedPlaces.add(place)
+        return { venue, place, ...made }
+      }
+      ctx.used = before
+    }
+    throw new Error(`No ${venue} bill came out for ${date}`)
+  })
+  return { date, number: dinnerNumber(date), rounds }
+}
+
+export interface RoundResult {
+  /** What the player typed, or null if the timer ran out. */
+  answer: number | null
+  seconds: number
+}
+
+/** How many bills were right. */
+export function billsRight(game: DailyGame, results: readonly RoundResult[]): number {
+  return results.filter((x, i) => x.answer === game.rounds[i]?.answer).length
+}
+
+/** Bills right times the points the timer setting is worth. */
+export function gamePoints(game: DailyGame, results: readonly RoundResult[], timerSeconds: number): number {
+  return billsRight(game, results) * pointsPerBill(timerSeconds)
+}
+
+export function shareText(game: DailyGame, results: readonly RoundResult[], timerSeconds: number): string {
+  const right = billsRight(game, results)
+  const secs = Math.round(sum(results.map((x) => x.seconds)))
+  const time = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`
+  const row = game.rounds.map((rd, i) => `${VENUES[rd.venue].emoji}${results[i]?.answer === rd.answer ? '😊' : '😢'}`).join(' ')
+  return `Anal Friends #${game.number} · ${right}/${game.rounds.length} · ${gamePoints(game, results, timerSeconds)} pts · ${timerSeconds ? `⏱${timerSeconds}s · ` : ''}${time}\n${row}`
 }

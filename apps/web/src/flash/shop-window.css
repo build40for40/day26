@@ -1,0 +1,165 @@
+:global(body:has(.shop-window)) {
+  background: #080c15;
+}
+
+.shop-window {
+  --ink: #f8e8c9;
+  --muted: #c7b798;
+  --card: #131927;
+  --line: #5e4c38;
+  --accent: #f3dcb5;
+  --accent-ink: #111725;
+  --bad: #ffaea3;
+  color-scheme: dark;
+  color: var(--ink);
+  max-width: 42rem;
+  min-height: 95vh;
+  margin: 2vh auto;
+  padding: clamp(1.1rem, 5vw, 2.75rem);
+  border: 3px double #bb9157;
+  border-radius: 3rem 3rem .3rem .3rem;
+  background:
+    radial-gradient(ellipse 65% 43% at 50% 0%, #a1723280, transparent 100%),
+    repeating-linear-gradient(100deg, #101626, #0b101e 13%, #171d30 21%, #0c101b 32%);
+  box-shadow: inset 0 0 3rem #04060c, 0 0 0 4px #49351d;
+  font-family: Georgia, serif;
+}
+.all-games { display: inline-block; padding: .2rem 0; font-size: .95rem; }
+header { text-align: center; }
+h1 {
+  margin: .55rem 0 1rem;
+  font-size: clamp(3.2rem, 12vw, 6.2rem);
+  font-weight: 400;
+  line-height: .9;
+}
+h2 { font-size: 1.25rem; margin: 0 0 .5rem; }
+.sum {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(.45rem, 3vw, 1.3rem);
+  margin: 1.2rem auto;
+  max-width: 31rem;
+  user-select: none;
+}
+.number-card {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 3 / 4;
+  border: .4rem solid #ecd7af;
+  border-radius: .8rem;
+  outline: 1px solid #ac8450;
+  color: #101727;
+  background:
+    repeating-radial-gradient(ellipse at center, #1b2d4c 0 1px, transparent 2px 5px),
+    repeating-conic-gradient(from 15deg, #6b645b 0deg 5deg, #ead6ad 6deg 12deg);
+  box-shadow: 0 .45rem 0 -.12rem #b68d50, 0 .8rem .9rem #04050a;
+  font-size: clamp(1rem, 4.8vw, 2.4rem);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+.revealed .number-card { background: #f6e3bd; }
+.operator {
+  display: grid;
+  place-items: center;
+  width: clamp(2.5rem, 10vw, 4.2rem);
+  aspect-ratio: 1;
+  border: 3px double #e7b774;
+  border-radius: .5rem;
+  background: #141a26;
+  color: #f5dcae;
+  box-shadow: 0 3px 12px #05060c;
+  font: 700 clamp(1.5rem, 6vw, 2.5rem) / 1 Georgia, serif;
+  animation: turn .28s ease-out;
+}
+@keyframes turn {
+  from { transform: perspective(12rem) rotateY(-80deg); }
+  to { transform: perspective(12rem) rotateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .operator { animation: none; }
+}
+.hold {
+  min-height: 3.75rem;
+  font-size: 1.25rem;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.hold.down { background: #d5b07a; }
+form { margin-top: 1rem; }
+form button { margin-top: .65rem; }
+.total { font-size: 2.5rem; margin: 0; }
+.error { color: var(--bad); }
+.flash {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  margin: .8rem 0 0;
+}
+.flash-portrait {
+  position: relative;
+  flex: 0 0 min(52%, 205px);
+}
+.flash-portrait img { display: block; width: 100%; height: auto; }
+.flash figcaption { max-width: 12rem; font-style: italic; color: #f4d7a6; }
+.result.posted {
+  background: #f3dcb5;
+  color: #111725;
+}
+.result.posted .muted { color: #49351d; }
+header { position: relative; }
+.cheetah {
+  position: absolute;
+  top: 0;
+  right: 0;
+  line-height: 1;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+.flash img {
+  transform-origin: 68% 82%;
+}
+
+.flash.at-play {
+  min-height: 5.75rem;
+}
+
+.flash.at-play .flash-portrait {
+  flex-basis: 4.5rem;
+}
+
+.flash.peek img { animation: lean-in 240ms ease-out both; }
+.flash.right img { animation: nod 420ms ease-in-out; }
+.flash.wrong img { animation: tilt 440ms ease-in-out; }
+
+@keyframes lean-in {
+  to { transform: translateX(-.15rem) rotate(-3deg); }
+}
+@keyframes nod {
+  45% { transform: translateY(.15rem) rotate(4deg); }
+}
+@keyframes tilt {
+  45% { transform: rotate(-6deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flash img { animation: none !important; }
+}
+
+.with-fixture {
+  align-items: end;
+  gap: clamp(.35rem, 2vw, 1rem);
+  border-bottom: 3px double #9f7745;
+}
+
+.with-fixture figcaption {
+  align-self: center;
+  min-width: 0;
+}
+
+.with-fixture .flash-portrait {
+  flex-basis: min(41%, 180px);
+}

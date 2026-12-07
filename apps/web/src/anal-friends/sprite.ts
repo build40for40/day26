@@ -1,6 +1,8 @@
 import type { Look } from '@day26/shared'
 
 export type Mood = 'neutral' | 'happy' | 'mad' | 'sad'
+/** rest: arms down. half and up: arms on the way up and right up. down: head on the table, doh. */
+export type Pose = 'rest' | 'half' | 'up' | 'down'
 
 /** One run of same-coloured pixels on a row, so a sprite is ~60 rects rather than ~250. */
 export interface Run {
@@ -26,8 +28,10 @@ const INK = '#2a1d17'
 const OUTLINE = '#1a1210'
 const MOUTH = '#7a2e22'
 
+const SWEAT = '#4ea8ff'
+
 /** An 8-bit friend on an 18 × 20 grid, with a dark outline round everything. */
-export function spritePixels(look: Look, mood: Mood, party: boolean): Run[] {
+export function spritePixels(look: Look, mood: Mood, party: boolean, pose: Pose = 'rest', sweat = false): Run[] {
   const g: (string | null)[][] = Array.from({ length: SPRITE_H }, () => Array<string | null>(SPRITE_W).fill(null))
   const P = (x: number, y: number, c: string | null) => {
     const row = g[y + 1]
@@ -40,9 +44,29 @@ export function spritePixels(look: Look, mood: Mood, party: boolean): Run[] {
   const hair = HAIR[look.hair % HAIR.length]!
   const shirt = SHIRT[look.shirt % SHIRT.length]!
 
+  // Arms come in mirrored pairs: x on the left, 15 - x on the right.
+  const arms = (cells: readonly (readonly [number, number])[], c: string) => {
+    for (const [x, y] of cells) {
+      P(x, y, c)
+      P(15 - x, y, c)
+    }
+  }
+
+  if (pose === 'down') {
+    headDown(look, P, R, skin, shade, hair, shirt, sweat)
+    return outlined(g)
+  }
+
   // Shoulders, neck, head, ears.
   R(3, 13, 12, 13, shirt)
   R(2, 14, 13, 17, shirt)
+  if (pose === 'half') {
+    arms([[1, 13], [1, 12], [0, 12]], shirt)
+    arms([[0, 11], [0, 10]], skin)
+  } else if (pose === 'up') {
+    arms([[2, 13], [1, 13], [1, 12], [1, 11], [1, 10]], shirt)
+    arms([[1, 9], [1, 8], [1, 7], [0, 6], [1, 6]], skin)
+  }
   R(6, 12, 9, 12, shade)
   P(7, 13, skin)
   P(8, 13, skin)
@@ -69,6 +93,12 @@ export function spritePixels(look: Look, mood: Mood, party: boolean): Run[] {
       short()
       R(3, 5, 3, 12, hair)
       R(12, 5, 12, 12, hair)
+      break
+    case 'bob':
+      short()
+      R(4, 5, 11, 5, hair)
+      R(3, 5, 3, 10, hair)
+      R(12, 5, 12, 10, hair)
       break
     case 'bun':
       short()
@@ -103,6 +133,30 @@ export function spritePixels(look: Look, mood: Mood, party: boolean): Run[] {
       P(7, 2, '#ffffff')
       break
     }
+    case 'hijab': {
+      // A headscarf round the face, over the ears and neck.
+      const scarf = SHIRT[(look.shirt + 5) % SHIRT.length]!
+      R(5, 1, 10, 1, scarf)
+      R(4, 2, 11, 4, scarf)
+      R(3, 3, 3, 13, scarf)
+      R(12, 3, 12, 13, scarf)
+      R(4, 11, 4, 13, scarf)
+      R(11, 11, 11, 13, scarf)
+      R(5, 12, 10, 13, scarf)
+      break
+    }
+  }
+
+  if (look.beard) {
+    R(4, 8, 4, 10, hair)
+    R(11, 8, 11, 10, hair)
+    R(5, 10, 6, 10, hair)
+    R(9, 10, 10, 10, hair)
+    R(5, 11, 10, 11, hair)
+  }
+  if (look.earrings) {
+    P(3, 9, '#ffd23f')
+    P(12, 9, '#ffd23f')
   }
 
   if (party) {
@@ -145,12 +199,56 @@ export function spritePixels(look: Look, mood: Mood, party: boolean): Run[] {
       R(7, 9, 8, 9, MOUTH)
       P(6, 10, MOUTH)
       P(9, 10, MOUTH)
-      P(6, 8, '#4ea8ff')
-      P(6, 9, '#4ea8ff')
+      P(6, 8, SWEAT)
+      P(6, 9, SWEAT)
       break
   }
 
-  // Outline: every empty pixel touching a filled one.
+  return outlined(g)
+}
+
+type Put = (x: number, y: number, c: string | null) => void
+type Fill = (x0: number, y0: number, x1: number, y1: number, c: string) => void
+
+/** Face down on the table: the top of the head, arms flat either side, maybe a bead of sweat. */
+function headDown(look: Look, P: Put, R: Fill, skin: string, shade: string, hair: string, shirt: string, sweat: boolean) {
+  const top =
+    look.hairStyle === 'bald' ? skin
+    : look.hairStyle === 'cap' ? SHIRT[(look.shirt + 3) % SHIRT.length]!
+    : look.hairStyle === 'hijab' ? SHIRT[(look.shirt + 5) % SHIRT.length]!
+    : hair
+  // Hunched shoulders, forearms flat on the table with hands peeking out.
+  R(2, 13, 13, 17, shirt)
+  R(0, 15, 15, 17, shirt)
+  P(0, 15, skin)
+  P(15, 15, skin)
+  // The top of the head, slumped forward.
+  R(5, 8, 10, 8, top)
+  R(4, 9, 11, 14, top)
+  if (look.hairStyle === 'afro') {
+    R(3, 9, 12, 14, top)
+    R(4, 7, 11, 8, top)
+  }
+  if (look.hairStyle === 'bun') R(6, 6, 9, 7, top)
+  if (look.hairStyle === 'long' || look.hairStyle === 'hijab') {
+    R(3, 10, 3, 15, top)
+    R(12, 10, 12, 15, top)
+  }
+  if (look.hairStyle === 'bald') P(6, 10, '#ffffff')
+  if (look.hairStyle === 'cap') P(7, 10, '#ffffff')
+  if (look.hairStyle !== 'long' && look.hairStyle !== 'hijab' && look.hairStyle !== 'afro') {
+    P(3, 12, shade)
+    P(12, 12, shade)
+  }
+  if (sweat) {
+    P(13, 7, SWEAT)
+    P(13, 8, SWEAT)
+    P(14, 6, SWEAT)
+  }
+}
+
+/** Adds the outline (every empty pixel touching a filled one) and packs the grid into runs. */
+function outlined(g: (string | null)[][]): Run[] {
   const edge: [number, number][] = []
   for (let y = 0; y < SPRITE_H; y++)
     for (let x = 0; x < SPRITE_W; x++) {
