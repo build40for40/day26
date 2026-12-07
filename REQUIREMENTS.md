@@ -7,7 +7,8 @@ Day 26, Rusty mental maths. A web app on phones, with three MVP games. Answers m
 - **A series of web based games,** all JavaScript (written in TypeScript), in one monorepo. Each game is its own package, so the three people building can work without touching each other's files.
 - The home screen and anything shared (the scoring, number helpers, the look) are packages the games import.
 - Follows the monorepo rule in `../AGENTS.md`: a pnpm workspace, one root lockfile, the pnpm version pinned in the root `package.json`.
-- **Open:** whether it's one Worker serving every game at `build40for40.com/day26/`, or one route per game.
+- **Static only:** the games are static files served at `build40for40.com/day26/` through a Cloudflare Worker with static assets and no Worker code. Add Worker code only if a game needs an API (a shared leaderboard, or Claude).
+- **Open:** one site with a page per game, or a separate route per game.
 
 ## Shared
 
