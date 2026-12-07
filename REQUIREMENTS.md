@@ -13,15 +13,15 @@ Day 26, Rusty mental maths. A web app on phones, with three MVP games. Answers m
 ## Shared
 
 - **Who:** the average person who used to be decent at mental maths. Addition, subtraction, multiplication and division. No square roots, no financial maths.
-- **Where:** a phone browser, used in dead time. Works at 390px wide with no horizontal scroll. Nothing to install and no accounts.
+- **Where:** a phone browser, used in dead time. Works at 390px wide with no horizontal scroll. Nothing to install, and no account needed to play.
 - **Time:** every time shown is Europe/London, with the viewer's local time beside it where it matters.
 - **Home:** one screen that lists the three games and opens each.
 - **Fresh daily:** each game has a new daily game, the same for everyone like Wordle. It's picked from the date (Europe/London), so every player gets the same numbers with no server needed to hand them out.
-- **Scores:** a shared daily leaderboard. The player enters a name, with no account, and their score is posted. This needs Worker code and the app's own store (never the site's `40for40` D1).
+- **Scores:** a shared daily leaderboard. Anyone can play and read it. To post a score the player signs in (WorkOS AuthKit, the shared 40 for 40 application) on the results screen, then picks a display name. Never store the email. This needs Worker code and the app's own store (never the site's `40for40` D1).
 - **Made up scores:** the hold time is measured in the browser, so the Worker rejects totals under 0.8 seconds a round. This won't stop a determined cheater, and that's accepted for a community game.
-- **Repeat players:** only a player's first game of the day counts.
+- **Repeat players:** only a player's first score of the day counts, per signed-in account.
 - **One go a day:** because the numbers are the same all day, replaying would let a player memorise them. Each device gets one go, and a wrong answer leaves no score.
-- **Out of scope:** accounts, built-in chat, investment or donations, translations, and the DIY "will it fit?" game (the stretch goal).
+- **Out of scope:** accounts for anything but posting a score, built-in chat, investment or donations, translations, and the DIY "will it fit?" game (the stretch goal).
 
 ## 1. Pub game
 

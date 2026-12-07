@@ -13,10 +13,10 @@ export async function fetchLeaderboard(date: string): Promise<LeaderboardRow[]> 
   return ((await res.json()) as { scores: LeaderboardRow[] }).scores
 }
 
-export async function postScore(score: ScoreSubmission): Promise<void> {
+export async function postScore(score: ScoreSubmission, token: string): Promise<void> {
   const res = await fetch(`${API}/scores`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: JSON.stringify(score),
   })
   if (res.ok) return

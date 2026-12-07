@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@day26/shared": "workspace:*",
+    "@workos-inc/authkit-js": "^0.20.5",
     "vue": "^3.5.44"
   },
   "devDependencies": {

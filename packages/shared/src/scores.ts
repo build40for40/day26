@@ -8,7 +8,6 @@ export const MAX_NAME_LENGTH = 20
 
 export interface ScoreSubmission {
   date: string
-  playerId: string
   name: string
   totalMs: number
 }
@@ -16,7 +15,6 @@ export interface ScoreSubmission {
 export type ParsedScore = { ok: true; score: ScoreSubmission } | { ok: false; error: string }
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/
-const PLAYER_ID = /^[A-Za-z0-9-]{8,64}$/
 
 export function cleanName(name: string): string {
   // eslint-disable-next-line no-control-regex
@@ -26,16 +24,15 @@ export function cleanName(name: string): string {
 /** Checks a posted score. `today` is the London date, because only today's game can be scored. */
 export function parseScore(body: unknown, today: string): ParsedScore {
   if (typeof body !== 'object' || body === null) return { ok: false, error: 'That score could not be read.' }
-  const { date, playerId, name, totalMs } = body as Record<string, unknown>
+  const { date, name, totalMs } = body as Record<string, unknown>
 
   if (typeof date !== 'string' || !DATE.test(date)) return { ok: false, error: 'Missing date.' }
   if (date !== today) return { ok: false, error: "That isn't today's game." }
-  if (typeof playerId !== 'string' || !PLAYER_ID.test(playerId)) return { ok: false, error: 'Missing player.' }
   if (typeof name !== 'string' || cleanName(name).length === 0) return { ok: false, error: 'Add a name.' }
   if (typeof totalMs !== 'number' || !Number.isInteger(totalMs)) return { ok: false, error: 'Missing time.' }
   if (totalMs < MIN_TOTAL_MS || totalMs > MAX_TOTAL_MS) return { ok: false, error: "That time isn't believable." }
 
-  return { ok: true, score: { date, playerId, name: cleanName(name), totalMs } }
+  return { ok: true, score: { date, name: cleanName(name), totalMs } }
 }
 
 /** 12345 becomes "12.3s". */
