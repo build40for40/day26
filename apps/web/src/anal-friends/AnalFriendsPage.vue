@@ -595,9 +595,11 @@ body {
   margin: 0;
 }
 body {
-  /* Red pinstripes across the top, like the paper hats and cups. */
+  /* Red pinstripes across the top, a strip of checkerboard diner floor along the bottom. */
+  min-height: 100vh;
   background:
     linear-gradient(var(--red) 0 10px, #fff 10px 14px, var(--red) 14px 17px, transparent 17px) top / 100% 17px no-repeat,
+    conic-gradient(var(--red) 25%, #fff 0 50%, var(--red) 0 75%, #fff 0) left bottom / 24px 24px repeat-x,
     var(--wall);
   color: var(--ink);
   font-family: 'VT323', ui-monospace, monospace;
@@ -918,16 +920,31 @@ a.go {
   justify-items: center;
   text-align: center;
 }
+/* The diner: a red vinyl booth behind each friend, a white formica table with a chrome edge,
+   and a red and white checkerboard floor under it. */
 .sit {
   position: relative;
   display: block;
   width: 100%;
-  height: 76px;
+  height: 92px;
+}
+.sit::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 2px;
+  bottom: 34px;
+  background:
+    linear-gradient(transparent 0 9px, #fff 9px 12px, transparent 12px),
+    var(--red);
+  border-top: 3px solid var(--red-dark);
+  border-right: 2px solid var(--red-dark);
 }
 .sprite {
   position: absolute;
   left: 50%;
-  bottom: 16px;
+  bottom: 30px;
   width: 56px;
   height: 62px;
   transform: translateX(-50%);
@@ -936,13 +953,18 @@ a.go {
   position: absolute;
   left: 0;
   right: 0;
+  bottom: 14px;
+  height: 18px;
+  background: linear-gradient(#fff 0 12px, #c9ced6 12px 15px, #8a9099 15px);
+}
+.sit::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
   bottom: 0;
-  height: 22px;
-  background:
-    linear-gradient(var(--wood-light) 0 4px, transparent 4px),
-    repeating-linear-gradient(90deg, transparent 0 34px, var(--wood-dark) 34px 36px),
-    var(--wood);
-  border-bottom: 4px solid var(--wood-dark);
+  height: 14px;
+  background: conic-gradient(var(--red) 25%, #fff 0 50%, var(--red) 0 75%, #fff 0) 0 0 / 14px 14px;
 }
 .nm {
   margin-top: 2px;
