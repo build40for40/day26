@@ -45,8 +45,8 @@ Requirements are in `REQUIREMENTS.md`.
 
 A pnpm workspace, all TypeScript, set up as the monorepo rule in `../AGENTS.md` says (root `pnpm-workspace.yaml`, one `pnpm-lock.yaml`, pnpm pinned under `packageManager`).
 
-- `apps/web`: Vue 3 and Vite, one site with a page per game. Each game has a folder with its own `index.html` and entry (`flash/`, `pub/`, `anal-friends/`) listed in `vite.config.ts`. Builds to `apps/web/dist/day26/`. Pub is scaffolded: its design, art prompts and a page with the scene, tickets and till are in `apps/web/src/pub/`.
-- `packages/shared`: code every game imports. The daily seed (`londonDate`, `mulberry32`), the Flash rounds (`buildFlashGame`), the score checks (`parseScore`), the Anal Friends dinners (`generateDinner`) and the Pub menu and totals (`PUB_MENU`, `pubOrderTotal`, `pubTip`).
+- `apps/web`: Vue 3 and Vite, one site with a page per game. Each game has a folder with its own `index.html` and entry (`flash/`, `pub/`, `anal-friends/`) listed in `vite.config.ts`. Builds to `apps/web/dist/day26/`.
+- `packages/shared`: code every game imports. The daily seed (`londonDate`, `mulberry32`), the Flash rounds (`buildFlashGame`), the score checks (`parseScore`), the Anal Friends dinners (`generateDinner`) and the Pub shift, menu and totals (`PUB_MENU`, `PubGame`, `createPubShift`, `pubOrderTotal`, `pubTip`).
 - `workers/api`: one Worker named `day26` that serves `apps/web/dist` as static assets on `build40for40.com/day26/*` and runs only `/day26/api/*`. The leaderboard is a D1 database called `day26`, with migrations in `workers/api/migrations/`.
 
 Tests sit next to their code as `*.test.ts`. Every package has `check` (type-check, then tests).
@@ -90,3 +90,10 @@ Playing and reading the leaderboard need no account. Posting a score does, the s
 - City extras go on each person's bit at the same rate (New York tax and tip, London 12.5% service), and Rome's coperto counts as each person's own food. Every rule-based bit is a whole number of $8 (New York) or 8p (London), so the shortcuts on the "how bills work" card always come out exact.
 - The generator rerolls orders until every share is exact money, adds up to the bill, and makes 2 to 4 answer boxes of one rule each. Tests check it across 400 days.
 - One go a day per device, with the guesses, timer and streak in localStorage. No leaderboard yet. In dev, `?date=YYYY-MM-DD` plays another day.
+
+## Pub decisions that came out of building it
+
+- Deterministic daily customer stream seeded by `pub:<date>`, stepping up every 30 seconds (round-priced drinks only in the first 30 seconds, all 8 drinks from 30 seconds on, up to 4 lines and quantity 3, tightening arrivals past 3 minutes). When all open orders are cleared early, the clock fast-forwards to the next arrival so the bar never sits empty.
+- Pixel art rendered on a `240 × 180` Canvas 2D (`apps/web/src/pub/PubScene.vue`) from a shared 32-colour master palette (`apps/web/src/pub/art/palette.json`): a handcrafted British pub background plus 26 `24 × 32` sprites (6 customer archetypes across 4 moods, plus the bartender idle and pouring).
+- Compact 390px portrait layout with the till display and Serve button side by side so the pub, tickets and keypad fit on a phone screen without vertical scrolling.
+- One go a day per device, with takings, tips, streak and a shareable shift summary in localStorage. Reloading mid shift counts as the go. No leaderboard yet. In dev, `?date=YYYY-MM-DD` plays another day.
