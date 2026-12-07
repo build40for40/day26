@@ -324,7 +324,7 @@ onBeforeUnmount(() => {
   <main class="pub" :class="{ active: status === 'playing' || status === 'paused' }">
     <header class="top">
       <a class="back" :href="home">← All games</a>
-      <strong class="title">Pub game</strong>
+      <strong class="title">Overflow</strong>
       <span class="takings">{{ formatPounds(takingsPence) }}</span>
     </header>
 
