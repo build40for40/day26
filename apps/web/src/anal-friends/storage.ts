@@ -8,6 +8,8 @@ export interface DayState {
   roundStartedAt?: number
   /** Showing how the last bill went, before moving on. */
   reviewing: boolean
+  /** Playing against the 30 second clock, for 50% more points. Chosen before the first bill. */
+  timed?: boolean
 }
 
 export interface Stats {
@@ -18,8 +20,8 @@ export interface Stats {
   lastPlayed?: string
 }
 
-// v3: five quick bills a day. Games saved by earlier versions are ignored.
-const dayKey = (date: string) => `day26:anal-friends:v3:${date}`
+// v4: easier bills and an optional timer. Games saved by earlier versions are ignored, but the stats carry on.
+const dayKey = (date: string) => `day26:anal-friends:v4:${date}`
 const statsKey = 'day26:anal-friends:v3:stats'
 
 function read<T>(key: string): T | null {

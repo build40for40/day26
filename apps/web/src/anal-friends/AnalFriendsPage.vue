@@ -1,13 +1,17 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import {
+  billsRight,
   formatMoney,
+  gamePoints,
   generateGame,
   londonDate,
   londonDateLabel,
   parseMoney,
   shareText,
+  POINTS_PER_BILL,
   ROUND_SECONDS,
+  TIMER_BONUS,
   ROUNDS_PER_GAME,
   VENUES,
 } from '@day26/shared'
@@ -37,9 +41,17 @@ const index = computed(() => Math.min(state.reviewing ? state.results.length - 1
 const round = computed(() => game.rounds[index.value]!)
 const venue = computed(() => VENUES[round.value.venue])
 const isRight = (i: number) => state.results[i]?.answer === game.rounds[i]?.answer
-const score = computed(() => state.results.filter((_, i) => isRight(i)).length)
+const score = computed(() => billsRight(game, state.results))
+const timed = computed(() => !!state.timed)
+const points = computed(() => gamePoints(game, state.results, timed.value))
+const bonusPoints = POINTS_PER_BILL * TIMER_BONUS
+function toggleTimer() {
+  if (state.results.length) return
+  state.timed = !state.timed
+  save()
+}
 
-// The 30 second clock.
+// The clock: a 30 second countdown with the timer on, otherwise it just counts up.
 const now = ref(Date.now())
 let tick: number | undefined
 onMounted(() => (tick = window.setInterval(() => (now.value = Date.now()), 200)))
@@ -50,7 +62,7 @@ const left = computed(() => Math.max(0, ROUND_SECONDS - elapsed.value))
 watch(
   left,
   (l) => {
-    if (phase.value === 'play' && l <= 0) finish(null)
+    if (timed.value && phase.value === 'play' && l <= 0) finish(null)
   },
   { immediate: true },
 )
@@ -72,7 +84,8 @@ function startRound() {
 
 function finish(answer: number | null) {
   if (phase.value !== 'play') return
-  state.results.push({ answer, seconds: Math.min(ROUND_SECONDS, Math.round(elapsed.value * 10) / 10) })
+  const seconds = Math.round(elapsed.value * 10) / 10
+  state.results.push({ answer, seconds: timed.value ? Math.min(ROUND_SECONDS, seconds) : seconds })
   state.roundStartedAt = undefined
   state.reviewing = true
   if (state.results.length === ROUNDS_PER_GAME) stats.value = recordResult(date, score.value === ROUNDS_PER_GAME)
@@ -111,7 +124,7 @@ function pick(a: string[]) {
 }
 
 // The end.
-const share = computed(() => shareText(game, state.results))
+const share = computed(() => shareText(game, state.results, timed.value))
 const totalSeconds = computed(() => Math.round(state.results.reduce((a, r) => a + r.seconds, 0)))
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 const verdict = computed(() => {
@@ -162,28 +175,43 @@ const untilNext = computed(() => {
     <!-- Before the first bill. -->
     <section v-if="phase === 'intro'" class="intro">
       <div class="card">
-        <h2>Five bills. 30 seconds each.</h2>
+        <h2>Five bills. One answer each.</h2>
         <ul>
           <li>Each bill is a receipt, some friends and one question: who owes what.</li>
-          <li>Type the amount and hit Settle. You've got 30 seconds a bill.</li>
-          <li>Right and the friends cheer 😊. Wrong, or out of time, and they sulk 😢.</li>
+          <li>Type the amount and hit Settle. Each one takes about 30 seconds in your head.</li>
+          <li>Right and the friends cheer 😊. Wrong and they sulk 😢.</li>
           <li>Same five bills for everyone today. New ones at midnight UK time.</li>
         </ul>
       </div>
+      <button
+        class="toggle"
+        type="button"
+        role="switch"
+        :aria-checked="timed"
+        :disabled="state.results.length > 0"
+        @click="toggleTimer"
+      >
+        <span class="knob" aria-hidden="true"></span>
+        <span class="toggle-text">
+          <strong>⏱ Timer {{ timed ? 'on' : 'off' }}</strong>
+          <small>{{ timed ? `30 seconds a bill, ${bonusPoints} points each. Run out and it counts as wrong.` : `No rush, ${POINTS_PER_BILL} points a bill. Turn it on for 50% more.` }}</small>
+        </span>
+      </button>
       <p class="tonight">Today: <span v-for="(r, i) in game.rounds" :key="i">{{ VENUES[r.venue].emoji }} {{ VENUES[r.venue].name }}<template v-if="i < game.rounds.length - 1">, </template></span></p>
       <button class="go" type="button" @click="startRound">
         {{ state.results.length ? `Next bill (${state.results.length + 1}/${ROUNDS_PER_GAME})` : 'Start' }}
       </button>
-      <p class="hint">The clock only runs while a bill is on screen.</p>
+      <p class="hint">{{ timed ? 'The clock only runs while a bill is on screen.' : 'A clock counts up so you can see how quick you were.' }}</p>
     </section>
 
     <!-- A bill, or how it went. -->
     <section v-else-if="phase === 'play' || phase === 'review'" class="bill">
       <div class="bill-head">
         <h2>{{ venue.emoji }} {{ venue.name }} <span class="of">{{ index + 1 }}/{{ ROUNDS_PER_GAME }}</span></h2>
-        <span v-if="phase === 'play'" class="secs" :class="{ low: left <= 10 }">{{ Math.ceil(left) }}s</span>
+        <span v-if="phase === 'play' && timed" class="secs" :class="{ low: left <= 10 }">{{ Math.ceil(left) }}s</span>
+        <span v-else-if="phase === 'play'" class="secs up">{{ clock(Math.floor(elapsed)) }}</span>
       </div>
-      <div v-if="phase === 'play'" class="timer" aria-hidden="true">
+      <div v-if="phase === 'play' && timed" class="timer" aria-hidden="true">
         <i :style="{ width: `${(left / ROUND_SECONDS) * 100}%` }" :class="{ low: left <= 10 }"></i>
       </div>
 
@@ -236,6 +264,7 @@ const untilNext = computed(() => {
     <section v-else class="done">
       <div class="card">
         <h2>{{ score }} out of {{ ROUNDS_PER_GAME }} bills right</h2>
+        <p class="points">{{ points }} points<small v-if="timed">⏱ Timer bonus included</small></p>
         <p>{{ verdict }}</p>
         <div v-for="(r, i) in game.rounds" :key="i" class="res-row" :class="isRight(i) ? 'good' : 'bad'">
           <span class="res-name">{{ isRight(i) ? '😊' : '😢' }} {{ VENUES[r.venue].emoji }} {{ r.place }}</span>
@@ -390,6 +419,80 @@ p {
   margin: 4px 0;
 }
 .tonight {
+  color: var(--muted);
+}
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 3px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  box-shadow: 4px 4px 0 var(--line);
+  cursor: pointer;
+}
+.toggle:disabled {
+  cursor: default;
+  opacity: 0.8;
+}
+.toggle:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+.knob {
+  flex: none;
+  position: relative;
+  width: 52px;
+  height: 28px;
+  border: 3px solid var(--line);
+  background: var(--wall-2);
+}
+.knob::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  background: var(--muted);
+  transition: transform 0.15s steps(3);
+}
+.toggle[aria-checked='true'] .knob {
+  background: var(--mustard);
+}
+.toggle[aria-checked='true'] .knob::after {
+  background: var(--mustard-ink);
+  transform: translateX(24px);
+}
+.toggle-text {
+  display: grid;
+  gap: 2px;
+}
+.toggle-text strong {
+  font-family: 'Press Start 2P', ui-monospace, monospace;
+  font-size: 12px;
+  font-weight: normal;
+}
+.toggle-text small {
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1.25;
+}
+.points {
+  font-family: 'Press Start 2P', ui-monospace, monospace;
+  color: var(--mustard);
+  font-size: 13px;
+}
+.points small {
+  display: block;
+  margin-top: 4px;
+  font-family: 'VT323', ui-monospace, monospace;
+  font-size: 18px;
   color: var(--muted);
 }
 .hint {
