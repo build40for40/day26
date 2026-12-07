@@ -4,7 +4,7 @@ Day 26 of 40 for 40, Monday 7 December 2026. Shared context lives in `../AGENTS.
 
 **Problem owner:** Ben
 
-**Form factor:** TBC
+**Form factor:** web app
 
 **The problem:**
 
@@ -31,8 +31,12 @@ Source: the "Day 26 - ideation" page in Superthread, under the Day 26 page.
 
 **Killed:** You vs an AI.
 
-**Open:** form factor and the app name.
+**Open:** the app name.
 
-## My MVP job
+## Who builds what
 
-Lawrence's job for the MVP is to build **Anal Friends** (the bill splitting game). Flash and Lego mental maths are not his.
+- **Lawrence:** Anal Friends (the bill splitting game).
+- **Samira:** the flash card game.
+- **Ben:** the repo scaffolding.
+
+Requirements are in `REQUIREMENTS.md`.

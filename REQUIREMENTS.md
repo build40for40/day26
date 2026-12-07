@@ -1,0 +1,46 @@
+# Requirements
+
+Day 26, Rusty mental maths. A web app on phones, with three MVP games. Answers marked **Open** aren't decided yet, so don't build on a guess.
+
+## Shape of the repo
+
+- **A series of web based games,** all JavaScript (written in TypeScript), in one monorepo. Each game is its own package, so the three people building can work without touching each other's files.
+- The home screen and anything shared (the scoring, number helpers, the look) are packages the games import.
+- Follows the monorepo rule in `../AGENTS.md`: a pnpm workspace, one root lockfile, the pnpm version pinned in the root `package.json`.
+- **Open:** whether it's one Worker serving every game at `build40for40.com/day26/`, or one route per game.
+
+## Shared
+
+- **Who:** the average person who used to be decent at mental maths. Addition, subtraction, multiplication and division. No square roots, no financial maths.
+- **Where:** a phone browser, used in dead time. Works at 390px wide with no horizontal scroll. Nothing to install and no accounts.
+- **Time:** every time shown is Europe/London, with the viewer's local time beside it where it matters.
+- **Home:** one screen that lists the three games and opens each.
+- **Fresh daily:** each game has something new every day. **Open:** is the daily the same for everyone (like Wordle), or random?
+- **Scores:** **Open:** kept on the device only, or a shared leaderboard? A leaderboard needs a name and a Worker store, so it costs more to build.
+- **Out of scope:** accounts, built-in chat, investment or donations, translations, and the DIY "will it fit?" game (the stretch goal).
+
+## 1. Pub game
+
+Overcooked-style drink orders. The player works out the total for each order from the drink prices.
+
+- Orders arrive on a queue and get harder over time, like Tetris.
+- There's a maximum backlog of orders. Hitting it ends the round.
+- **Open:** the drinks and prices, how orders get harder, how a round is scored, whether it's timed, and how the player enters an answer.
+- Graphics take the longest here, so keep them simple for the MVP.
+
+## 2. Flash card game (Flash)
+
+- Two very long numbers to add or subtract. They're visible only while the player holds a button.
+- The shortest hold time wins. The player can take as long as they like to do the sum once they let go.
+- **Open:** how many digits, how difficulty grows, whether the answer is typed or picked, what happens on a wrong answer, and how many rounds make a game.
+
+## 3. Anal Friends (bill splitting)
+
+A short daily timed game. A group of friends has conditions about the bill, like a knapsack puzzle, for example a fair split or one friend who doesn't drink. The player does the maths on the receipt.
+
+- **Open:** the conditions and how many friends, how the receipt is generated, the timer length, how an answer is checked, and whether it's single player only.
+
+## Not decided
+
+- The app name. The repo is `day26` and the app is served at `build40for40.com/day26/` until it has one.
+- Whether the mental maths age onboarding is in the MVP. It's currently parked.
