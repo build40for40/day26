@@ -32,3 +32,7 @@ Source: the "Day 26 - ideation" page in Superthread, under the Day 26 page.
 **Killed:** You vs an AI.
 
 **Open:** form factor and the app name.
+
+## My MVP job
+
+Lawrence's job for the MVP is to build **Anal Friends** (the bill splitting game). Flash and Lego mental maths are not his.
