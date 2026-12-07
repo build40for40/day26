@@ -3,6 +3,8 @@ import { computed } from 'vue'
 import { formatMoney, lineTotal, type Line, type Round } from '@day26/shared'
 
 const props = defineProps<{ round: Round; date: string; index: number }>()
+// Taps on the invisible spot under the total, for the testing reset.
+const emit = defineEmits<{ secret: [] }>()
 const num = (x: number) => formatMoney(x, undefined, false)
 const printedDate = computed(() => props.date.split('-').reverse().join('/'))
 const total = computed(() => props.round.lines.reduce((a, l) => a + lineTotal(l), 0))
@@ -33,6 +35,7 @@ const bars = computed(() => Array.from({ length: 30 }, (_, i) => 1 + ((i * 7 + p
         <p class="tab">TAB STILL OPEN</p>
       </template>
       <footer>
+        <button class="secret" type="button" tabindex="-1" aria-hidden="true" @click="emit('secret')"></button>
         <div class="barcode" aria-hidden="true"><i v-for="(w, j) in bars" :key="j" :style="{ width: `${w}px` }"></i></div>
       </footer>
     </article>
@@ -46,6 +49,7 @@ const bars = computed(() => Array.from({ length: 30 }, (_, i) => 1 + ((i * 7 + p
 }
 .receipt {
   --zig: 9px;
+  position: relative;
   background:
     repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.018) 0 1px, transparent 1px 3px),
     var(--paper);
@@ -102,6 +106,18 @@ hr.double {
   text-align: center;
   font-size: 13px;
   opacity: 0.75;
+}
+.secret {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 64px;
+  height: 64px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  opacity: 0;
+  -webkit-tap-highlight-color: transparent;
 }
 .barcode {
   display: flex;

@@ -20,9 +20,11 @@ export interface Stats {
   lastPlayed?: string
 }
 
-// v4: easier bills and an optional timer. Games saved by earlier versions are ignored, but the stats carry on.
-const dayKey = (date: string) => `day26:anal-friends:v4:${date}`
+// v5: the original bills with an optional timer. Games saved by earlier versions are ignored, but the stats carry on.
+const dayKey = (date: string) => `day26:anal-friends:v5:${date}`
 const statsKey = 'day26:anal-friends:v3:stats'
+const timerKey = 'day26:anal-friends:timer'
+const variantKey = (date: string) => `day26:anal-friends:test-variant:${date}`
 
 function read<T>(key: string): T | null {
   try {
@@ -43,6 +45,23 @@ function write(key: string, value: unknown): void {
 
 export const loadDay = (date: string) => read<DayState>(dayKey(date))
 export const saveDay = (date: string, state: DayState) => write(dayKey(date), state)
+
+/** The timer switch remembers your last choice for the next day. */
+export const loadTimerChoice = () => read<boolean>(timerKey) ?? false
+export const saveTimerChoice = (on: boolean) => write(timerKey, on)
+
+/** Set by the hidden reset, so testers get a different game from everyone else today. Empty means today's real game. */
+export const loadVariant = (date: string) => read<string>(variantKey(date)) ?? ''
+
+/** The hidden reset: forgets today's go and picks a new game for this device. Stats are left alone. */
+export function resetForTesting(date: string): void {
+  write(variantKey(date), Math.random().toString(36).slice(2, 8))
+  try {
+    localStorage.removeItem(dayKey(date))
+  } catch {
+    // Nothing saved to forget.
+  }
+}
 
 export function loadStats(): Stats {
   return read<Stats>(statsKey) ?? { played: 0, perfect: 0, streak: 0, best: 0 }
