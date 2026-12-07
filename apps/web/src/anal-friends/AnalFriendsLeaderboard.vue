@@ -91,7 +91,7 @@ onMounted(() => {
   font-family: 'Press Start 2P', ui-monospace, monospace;
   font-size: 14px;
   line-height: 1.4;
-  color: var(--mustard);
+  color: var(--accent);
   margin: 0 0 6px;
 }
 .go {
@@ -151,13 +151,13 @@ onMounted(() => {
   grid-template-columns: 28px minmax(0, 1fr) auto;
   column-gap: 10px;
   padding: 6px 0;
-  border-top: 2px dashed rgba(253, 241, 220, 0.2);
+  border-top: 2px dashed rgba(0, 0, 0, 0.2);
 }
 .rank {
   grid-row: span 2;
   font-family: 'Press Start 2P', ui-monospace, monospace;
   font-size: 11px;
-  color: var(--mustard);
+  color: var(--accent);
   padding-top: 4px;
 }
 .who {
@@ -167,7 +167,7 @@ onMounted(() => {
 .pts {
   font-family: 'Press Start 2P', ui-monospace, monospace;
   font-size: 12px;
-  color: var(--mustard);
+  color: var(--accent);
   align-self: center;
 }
 .meta {

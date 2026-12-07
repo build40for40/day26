@@ -157,19 +157,23 @@ h1 {
   font-weight: 750;
   letter-spacing: -.04em;
 }
+/* Anal Friends: burger-joint diner red, white and yellow, to match the game. */
 .bill {
-  --button: #ffc845;
-  --button-text: #2a1408;
-  color: #fdf1dc;
-  border: 1px solid #3c1418;
-  background: repeating-linear-gradient(90deg, #ffffff07 0 22px, transparent 22px 44px), #4a1a1f;
+  --button: #ffc72c;
+  --button-text: #a8141b;
+  color: #fff;
+  border: 1px solid #a8141b;
+  background:
+    linear-gradient(#fff 0 3px, transparent 3px 6px, #fff 6px 8px, transparent 8px) top / 100% 8px no-repeat,
+    #d62128;
+  padding-top: 8px;
 }
 .bill h3 {
-  color: #ffc845;
+  color: #ffc72c;
   font: 400 clamp(.9rem, 1.55vw, 1.35rem) / 1.4 'Press Start 2P', ui-monospace, monospace;
-  text-shadow: 2px 2px #1a1210;
+  text-shadow: 2px 2px #a8141b;
 }
-.bill .primary { border-radius: 0; box-shadow: 3px 3px #1a1210; }
+.bill .primary { border-radius: 0; box-shadow: 3px 3px #a8141b; }
 .friends-table {
   display: flex;
   justify-content: center;
@@ -177,8 +181,8 @@ h1 {
   width: min(100%, 12rem);
   margin: 0 auto 1.1rem;
   padding: .15rem .4rem 0;
-  border-bottom: 8px solid #9a6234;
-  box-shadow: 0 4px #6f4122;
+  border-bottom: 8px solid #fff;
+  box-shadow: 0 4px #c9ced6;
 }
 .friends-table svg { display: block; width: 31%; height: auto; }
 @media (max-width: 720px) {

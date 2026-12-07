@@ -93,7 +93,7 @@ async function buy() {
   font-family: 'Press Start 2P', ui-monospace, monospace;
   font-size: 14px;
   line-height: 1.4;
-  color: var(--mustard);
+  color: var(--accent);
   margin: 0 0 6px;
 }
 .muted {

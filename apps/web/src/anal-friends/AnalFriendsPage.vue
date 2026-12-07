@@ -568,31 +568,36 @@ const untilNext = computed(() => {
 
 <style>
 :root {
-  color-scheme: dark;
-  --wall: #4a1a1f;
-  --wall-2: #3c1418;
-  --panel: #5e2229;
-  --ink: #fdf1dc;
-  --muted: #e8cdb8;
-  --mustard: #ffc845;
-  --mustard-ink: #2a1408;
-  --line: #1a1210;
-  --wood: #9a6234;
-  --wood-dark: #6f4122;
-  --wood-light: #c58a52;
-  --paper: #fdfdfb;
+  /* Burger-joint diner: bright red, white and yellow. Kept well away from Overflow's wood and burgundy. */
+  color-scheme: light;
+  --red: #d62128;
+  --red-dark: #a8141b;
+  --accent: var(--red);
+  --wall: #ffffff;
+  --wall-2: #f4f1ec;
+  --panel: #ffffff;
+  --ink: #1e1e1e;
+  --muted: #5f5f5f;
+  --mustard: #ffc72c;
+  --mustard-ink: var(--red-dark);
+  --line: #1e1e1e;
+  --wood: var(--red);
+  --wood-dark: var(--red-dark);
+  --wood-light: #ff5a5f;
+  --paper: #ffffff;
   --print: #4d4d52;
-  --happy: #6bd47c;
-  --sad: #6db5ff;
-  --alarm: #ff8a7e;
+  --happy: #23803a;
+  --sad: #1f5fbf;
+  --alarm: #d62128;
 }
 html,
 body {
   margin: 0;
 }
 body {
+  /* Red pinstripes across the top, like the paper hats and cups. */
   background:
-    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.025) 0 22px, transparent 22px 44px),
+    linear-gradient(var(--red) 0 10px, #fff 10px 14px, var(--red) 14px 17px, transparent 17px) top / 100% 17px no-repeat,
     var(--wall);
   color: var(--ink);
   font-family: 'VT323', ui-monospace, monospace;
@@ -612,7 +617,7 @@ body {
 .af {
   max-width: 560px;
   margin: 0 auto;
-  padding: 12px max(16px, env(safe-area-inset-right)) 40px max(16px, env(safe-area-inset-left));
+  padding: 26px max(16px, env(safe-area-inset-right)) 40px max(16px, env(safe-area-inset-left));
 }
 h1,
 h2,
@@ -625,14 +630,14 @@ h1 {
   font-size: clamp(28px, 8vw, 40px);
   line-height: 1.15;
   margin: 10px 0;
-  color: var(--mustard);
-  text-shadow: 3px 3px 0 var(--line);
+  color: var(--accent);
+  text-shadow: 3px 3px 0 var(--mustard);
 }
 h2 {
   font-size: 13px;
   line-height: 1.5;
   margin: 0 0 8px;
-  color: var(--mustard);
+  color: var(--accent);
 }
 p {
   margin: 0 0 6px;
@@ -654,7 +659,7 @@ p {
   cursor: pointer;
 }
 .streak {
-  color: var(--mustard);
+  color: var(--accent);
 }
 .sub {
   color: var(--muted);
@@ -808,7 +813,7 @@ p {
 }
 .points {
   font-family: 'Press Start 2P', ui-monospace, monospace;
-  color: var(--mustard);
+  color: var(--accent);
   font-size: 13px;
 }
 .points small {
@@ -947,7 +952,7 @@ a.go {
   white-space: nowrap;
 }
 .seat.target .nm {
-  color: var(--mustard);
+  color: var(--accent);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -1040,7 +1045,7 @@ a.go {
   margin: 14px 0;
   padding: 12px 14px 12px 12px;
   background: var(--paper);
-  color: var(--mustard-ink);
+  color: var(--ink);
   border: 3px solid var(--line);
   border-left: 8px solid var(--mustard);
   box-shadow: 4px 4px 0 var(--line);
@@ -1057,7 +1062,7 @@ a.go {
   content: '▸';
   position: absolute;
   left: 0;
-  color: #b8860b;
+  color: var(--red);
 }
 .story p:last-child {
   margin: 0;
@@ -1074,13 +1079,13 @@ a.go {
   bottom: 0;
   margin: 0 -16px;
   padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
-  background: var(--wall-2);
+  background: var(--red);
   border-top: 3px solid var(--line);
 }
 .ask label {
   display: block;
   font-size: 23px;
-  color: var(--mustard);
+  color: #fff;
   margin-bottom: 6px;
 }
 .ask-row {
@@ -1129,18 +1134,23 @@ a.go {
   color: var(--alarm);
   margin: 6px 0 0;
 }
+.ask .err {
+  color: #fff;
+}
 
 /* How it went. */
 .verdict.good {
   border-color: #1d4a26;
   background: #2f6b3a;
+  color: #fff;
 }
 .verdict.bad {
   background: #2c4f78;
   border-color: #142a44;
+  color: #fff;
 }
 .verdict h2 {
-  color: var(--ink);
+  color: #fff;
   font-size: 15px;
 }
 .answer {
@@ -1155,7 +1165,7 @@ a.go {
   font-size: 15px;
   line-height: 1.5;
   padding: 14px 18px;
-  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.35);
+  border: 2px dashed #b9b9bd;
 }
 .workings h3 {
   font-size: 13px;
@@ -1226,7 +1236,7 @@ a.go {
   margin: 0;
   font-family: 'Press Start 2P', ui-monospace, monospace;
   font-size: 16px;
-  color: var(--mustard);
+  color: var(--accent);
 }
 .next {
   color: var(--muted);
