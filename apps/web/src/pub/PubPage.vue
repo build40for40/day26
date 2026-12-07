@@ -399,7 +399,7 @@ onBeforeUnmount(() => {
   >
     <header class="top">
       <a class="back" :href="home">← All games</a>
-      <strong class="title">Overflow</strong>
+      <strong class="title">Pub Maths</strong>
       <span class="takings">{{ formatPounds(takingsPence) }}</span>
     </header>
 

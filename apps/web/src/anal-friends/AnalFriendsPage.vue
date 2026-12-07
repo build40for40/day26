@@ -568,7 +568,7 @@ const untilNext = computed(() => {
 
 <style>
 :root {
-  /* Burger-joint diner: bright red, white and yellow. Kept well away from Overflow's wood and burgundy. */
+  /* Burger-joint diner: bright red, white and yellow. Kept well away from Pub Maths' wood and burgundy. */
   color-scheme: light;
   --red: #d62128;
   --red-dark: #a8141b;
