@@ -25,7 +25,9 @@ Source: the "Day 26 - ideation" page in Superthread, under the Day 26 page.
 2. **Flash card game (Flash):** two very long numbers to add or subtract, visible only while a button is held. Shortest hold time wins, and you can take as long as you like to do the sum.
 3. **Anal Friends:** a short daily timed bill-splitting game. Friends have conditions (fair split, one doesn't drink), like a knapsack puzzle, then you do the maths on the receipt.
 
-**Stretch:** Lego mental maths (correct answers add pieces to a virtual Lego set, 36 x 3 adds 108, wrong answers remove some, with a net daily gain, needs rendering), then everything comes together in the DIY "will it fit?" game (work out object dimensions from a few clues in a photo). Also a mental maths age on onboarding, a Wordle-style daily format, and tricks and techniques (left to right addition, multiplying by 11, Countdown-style).
+**Stretch:** the DIY "will it fit?" game (work out object dimensions from a few clues in a photo).
+
+**Parked ideas:** Lego mental maths, a mental maths age on onboarding, a Wordle-style daily format, and tricks and techniques (left to right addition, multiplying by 11, Countdown-style).
 
 **Killed:** You vs an AI.
 
