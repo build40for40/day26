@@ -48,9 +48,9 @@ const tableGuests = CAST.slice(0, 3)
         <article class="game pub">
           <img class="pub-art" :src="pubBackground" alt="" width="240" height="180" />
           <div class="copy">
-            <h3>Pub game</h3>
+            <h3>Overflow</h3>
             <p>Add up the drink orders before the queue fills.</p>
-            <div class="links"><a :href="`${base}pub/`" class="primary">Play Pub game <span aria-hidden="true">↗</span></a></div>
+            <div class="links"><a :href="`${base}pub/`" class="primary">Play Overflow <span aria-hidden="true">↗</span></a></div>
           </div>
         </article>
 
