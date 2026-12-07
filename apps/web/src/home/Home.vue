@@ -55,10 +55,12 @@ const tableGuests = CAST.slice(0, 3)
         </article>
 
         <article class="game bill">
-          <div class="copy">
-            <div class="friends-table" aria-hidden="true">
+          <div class="diner" aria-hidden="true">
+            <div class="friends-table">
               <PixelFriend v-for="[name, look] in tableGuests" :key="name" :look="look" mood="happy" />
             </div>
+          </div>
+          <div class="copy">
             <h3>Anal Friends</h3>
             <p>Split the bill so every friend is happy.</p>
             <div class="links"><a :href="`${base}anal-friends/`" class="primary">Play Anal Friends <span aria-hidden="true">↗</span></a></div>
@@ -157,16 +159,48 @@ h1 {
   font-weight: 750;
   letter-spacing: -.04em;
 }
-/* Anal Friends: burger-joint diner red, white and yellow, to match the game. */
+/* Anal Friends: a little pixel diner in red, white and yellow, to match the game. */
 .bill {
   --button: #ffc72c;
   --button-text: #a8141b;
   color: #fff;
   border: 1px solid #a8141b;
+  background: #d62128;
+}
+/* White wall with red pinstripes, a red booth with white piping, a formica table, a checkerboard floor. */
+.diner {
+  position: relative;
+  flex: 1;
+  min-height: 9rem;
+  overflow: hidden;
   background:
-    linear-gradient(#fff 0 3px, transparent 3px 6px, #fff 6px 8px, transparent 8px) top / 100% 8px no-repeat,
+    linear-gradient(#d62128 0 5px, #fff 5px 8px, #d62128 8px 10px, transparent 10px) top / 100% 10px no-repeat,
+    #fff;
+}
+/* The booth back, sized to the friends sitting in it: red vinyl with one line of white piping. */
+.friends-table::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  left: -6%;
+  right: -6%;
+  top: -26%;
+  bottom: 0;
+  background:
+    linear-gradient(transparent 0 14%, #fff 14% calc(14% + 3px), transparent 0),
     #d62128;
-  padding-top: 8px;
+  border: 3px solid #a8141b;
+  border-bottom: 0;
+}
+.diner::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 22px;
+  background: conic-gradient(#d62128 25%, #fff 0 50%, #d62128 0 75%, #fff 0) 0 0 / 22px 22px;
+  border-top: 3px solid #c9ced6;
 }
 .bill h3 {
   color: #ffc72c;
@@ -175,14 +209,18 @@ h1 {
 }
 .bill .primary { border-radius: 0; box-shadow: 3px 3px #a8141b; }
 .friends-table {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  bottom: 25px;
+  transform: translateX(-50%);
   display: flex;
   justify-content: center;
   gap: .12rem;
-  width: min(100%, 12rem);
-  margin: 0 auto 1.1rem;
-  padding: .15rem .4rem 0;
-  border-bottom: 8px solid #fff;
-  box-shadow: 0 4px #c9ced6;
+  width: min(80%, 17rem);
+  padding: 0 .4rem;
+  border-bottom: 9px solid #fff;
+  box-shadow: 0 3px #8a9099;
 }
 .friends-table svg { display: block; width: 31%; height: auto; }
 @media (max-width: 720px) {
@@ -197,7 +235,9 @@ h1 {
     padding-top: 1rem;
     background: linear-gradient(90deg, #321f16 54%, transparent 85%);
   }
-  .friends-table { position: absolute; top: 1rem; right: .6rem; width: 32%; padding-inline: .15rem; }
+  .diner { position: absolute; top: 0; right: 0; bottom: 0; width: 42%; min-height: 0; }
+  .friends-table { width: 84%; padding-inline: .15rem; }
+  .bill .copy { padding-right: 45%; }
 }
 @media (max-width: 510px) {
   .masthead img { align-self: center; }
