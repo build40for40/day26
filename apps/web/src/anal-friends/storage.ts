@@ -8,7 +8,9 @@ export interface DayState {
   roundStartedAt?: number
   /** Showing how the last bill went, before moving on. */
   reviewing: boolean
-  /** Playing against the 30 second clock, for 50% more points. Chosen before the first bill. */
+  /** Seconds a bill on the timer, 0 for none. Chosen before the first bill. */
+  timer?: number
+  /** Before there were timer lengths: true meant 30 seconds. */
   timed?: boolean
 }
 
@@ -46,9 +48,15 @@ function write(key: string, value: unknown): void {
 export const loadDay = (date: string) => read<DayState>(dayKey(date))
 export const saveDay = (date: string, state: DayState) => write(dayKey(date), state)
 
-/** The timer switch remembers your last choice for the next day. */
-export const loadTimerChoice = () => read<boolean>(timerKey) ?? false
-export const saveTimerChoice = (on: boolean) => write(timerKey, on)
+/** The timer buttons remember your last choice for the next day. It used to be on or off, and on was 30 seconds. */
+export function loadTimerChoice(): number {
+  const v = read<number | boolean>(timerKey)
+  return v === true ? 30 : typeof v === 'number' ? v : 0
+}
+export const saveTimerChoice = (seconds: number) => write(timerKey, seconds)
+
+/** The day's timer, reading games saved when it was just on or off. */
+export const dayTimer = (s: DayState) => s.timer ?? (s.timed ? 30 : 0)
 
 /** Set by the hidden reset, so testers get a different game from everyone else today. Empty means today's real game. */
 export const loadVariant = (date: string) => read<string>(variantKey(date)) ?? ''

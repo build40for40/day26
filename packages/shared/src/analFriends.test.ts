@@ -73,18 +73,22 @@ describe('points and sharing', () => {
   const g = generateGame('2026-12-07')
   const results = g.rounds.map((r, i) => ({ answer: i === 0 ? null : r.answer, seconds: 12.4 }))
 
-  it('gives 100 a bill, and 50% more with the timer on', () => {
-    expect(gamePoints(g, results, false)).toBe(400)
-    expect(gamePoints(g, results, true)).toBe(600)
+  it('pays more for a shorter clock', () => {
+    expect(gamePoints(g, results, 0)).toBe(400)
+    expect(gamePoints(g, results, 60)).toBe(500)
+    expect(gamePoints(g, results, 45)).toBe(600)
+    expect(gamePoints(g, results, 30)).toBe(800)
+    expect(gamePoints(g, results, 15)).toBe(1200)
+    expect(gamePoints(g, results, 7)).toBe(400)
   })
 
-  it('shares the score, points, time and a face per bill, without amounts', () => {
-    const [head, row] = shareText(g, results, true).split('\n')
-    expect(head).toBe('Anal Friends #1 · 4/5 · 600 pts · ⏱ 1:02')
-    expect(shareText(g, results, false).split('\n')[0]).toBe('Anal Friends #1 · 4/5 · 400 pts · 1:02')
+  it('shares the score, points, timer, time and a face per bill, without amounts', () => {
+    const [head, row] = shareText(g, results, 30).split('\n')
+    expect(head).toBe('Anal Friends #1 · 4/5 · 800 pts · ⏱30s · 1:02')
+    expect(shareText(g, results, 0).split('\n')[0]).toBe('Anal Friends #1 · 4/5 · 400 pts · 1:02')
     expect(row?.match(/😊/g)).toHaveLength(4)
     expect(row?.match(/😢/g)).toHaveLength(1)
-    expect(shareText(g, results, true)).not.toMatch(/£|\d+\.\d\d/)
+    expect(shareText(g, results, 30)).not.toMatch(/£|\d+\.\d\d/)
   })
 })
 

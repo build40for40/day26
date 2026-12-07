@@ -9,9 +9,8 @@ import {
   londonDateLabel,
   parseMoney,
   shareText,
-  POINTS_PER_BILL,
-  ROUND_SECONDS,
-  TIMER_BONUS,
+  pointsPerBill,
+  TIMERS,
   ROUNDS_PER_GAME,
   VENUES,
 } from '@day26/shared'
@@ -21,6 +20,7 @@ import ReactingFriend, { type Reaction } from './ReactingFriend.vue'
 import type { Mood } from './sprite'
 import {
   currentStreak,
+  dayTimer,
   loadDay,
   loadStats,
   loadTimerChoice,
@@ -39,7 +39,7 @@ const game = generateGame(date, loadVariant(date))
 const money = (x: number) => formatMoney(x)
 const home = import.meta.env.BASE_URL
 
-const state = reactive<DayState>(loadDay(date) ?? { results: [], reviewing: false, timed: loadTimerChoice() })
+const state = reactive<DayState>(loadDay(date) ?? { results: [], reviewing: false, timer: loadTimerChoice() })
 const save = () => saveDay(date, state)
 const stats = ref(loadStats())
 const streak = computed(() => currentStreak(stats.value, date))
@@ -54,15 +54,22 @@ const round = computed(() => game.rounds[index.value]!)
 const venue = computed(() => VENUES[round.value.venue])
 const isRight = (i: number) => state.results[i]?.answer === game.rounds[i]?.answer
 const score = computed(() => billsRight(game, state.results))
-const timed = computed(() => !!state.timed)
-const points = computed(() => gamePoints(game, state.results, timed.value))
-const bonusPoints = POINTS_PER_BILL * TIMER_BONUS
-function toggleTimer() {
+const timer = computed(() => dayTimer(state))
+const timed = computed(() => timer.value > 0)
+const points = computed(() => gamePoints(game, state.results, timer.value))
+function chooseTimer(seconds: number) {
   if (state.results.length) return
-  state.timed = !state.timed
-  saveTimerChoice(state.timed)
+  state.timer = seconds
+  state.timed = undefined
+  saveTimerChoice(seconds)
   save()
 }
+const timerBlurb = computed(() => {
+  const p = pointsPerBill(timer.value)
+  if (!timed.value) return `No rush. ${p} points a bill, and a clock counts up so you can see how quick you were.`
+  const mood = timer.value <= 15 ? 'Absolute chaos.' : timer.value <= 30 ? 'Fun and intense.' : 'A gentle nudge.'
+  return `${mood} ${timer.value} seconds a bill, ${p} points each. Run out and it counts as wrong.`
+})
 
 // Testing: five quick taps on the hidden spot under the total, or anywhere along the bottom of the score card, serve a new game.
 let taps = 0
@@ -82,7 +89,8 @@ let tick: number | undefined
 onMounted(() => (tick = window.setInterval(() => (now.value = Date.now()), 200)))
 onBeforeUnmount(() => window.clearInterval(tick))
 const elapsed = computed(() => (state.roundStartedAt ? (now.value - state.roundStartedAt) / 1000 : 0))
-const left = computed(() => Math.max(0, ROUND_SECONDS - elapsed.value))
+const left = computed(() => Math.max(0, timer.value - elapsed.value))
+const low = computed(() => left.value <= Math.min(10, timer.value / 3))
 // Immediate, so coming back to a bill whose time already ran out counts it as timed out.
 watch(
   left,
@@ -110,7 +118,7 @@ function startRound() {
 function finish(answer: number | null) {
   if (phase.value !== 'play') return
   const seconds = Math.round(elapsed.value * 10) / 10
-  state.results.push({ answer, seconds: timed.value ? Math.min(ROUND_SECONDS, seconds) : seconds })
+  state.results.push({ answer, seconds: timed.value ? Math.min(timer.value, seconds) : seconds })
   state.roundStartedAt = undefined
   state.reviewing = true
   if (state.results.length === ROUNDS_PER_GAME) stats.value = recordResult(date, score.value === ROUNDS_PER_GAME)
@@ -162,7 +170,7 @@ function pick(a: string[]) {
 }
 
 // The end.
-const share = computed(() => shareText(game, state.results, timed.value))
+const share = computed(() => shareText(game, state.results, timer.value))
 const totalSeconds = computed(() => Math.round(state.results.reduce((a, r) => a + r.seconds, 0)))
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 const verdict = computed(() => {
@@ -221,36 +229,38 @@ const untilNext = computed(() => {
           <li>Five new bills every midnight UK time. Same ones for everyone.</li>
         </ul>
       </div>
-      <button
-        class="toggle"
-        type="button"
-        role="switch"
-        :aria-checked="timed"
-        :disabled="state.results.length > 0"
-        @click="toggleTimer"
-      >
-        <span class="knob" aria-hidden="true"></span>
-        <span class="toggle-text">
-          <strong>⏱ Timer {{ timed ? 'on' : 'off' }}</strong>
-          <small>{{ timed ? `30 seconds a bill, ${bonusPoints} points each. Run out and it counts as wrong.` : `No rush, ${POINTS_PER_BILL} points a bill. Turn it on for 50% more.` }}</small>
-        </span>
-      </button>
+      <fieldset class="timers" :disabled="state.results.length > 0">
+        <legend>⏱ Timer</legend>
+        <div class="timer-btns">
+          <button
+            v-for="t in TIMERS"
+            :key="t.seconds"
+            type="button"
+            :aria-pressed="timer === t.seconds"
+            @click="chooseTimer(t.seconds)"
+          >
+            <strong>{{ t.seconds ? `${t.seconds}s` : 'Off' }}</strong>
+            <small>{{ t.points }}</small>
+          </button>
+        </div>
+        <p class="timer-blurb">{{ timerBlurb }}</p>
+      </fieldset>
       <p class="tonight">Today: <span v-for="(r, i) in game.rounds" :key="i">{{ VENUES[r.venue].emoji }} {{ VENUES[r.venue].name }}<template v-if="i < game.rounds.length - 1">, </template></span></p>
       <button class="go" type="button" @click="startRound">
         {{ state.results.length ? `Next bill (${state.results.length + 1}/${ROUNDS_PER_GAME})` : 'Start' }}
       </button>
-      <p class="hint">{{ timed ? 'The clock only runs while a bill is on screen.' : 'A clock counts up so you can see how quick you were.' }}</p>
+      <p class="hint">The clock only runs while a bill is on screen.</p>
     </section>
 
     <!-- A bill, or how it went. -->
     <section v-else-if="phase === 'play' || phase === 'review'" class="bill">
       <div class="bill-head">
         <h2>{{ venue.emoji }} {{ venue.name }} <span class="of">{{ index + 1 }}/{{ ROUNDS_PER_GAME }}</span></h2>
-        <span v-if="phase === 'play' && timed" class="secs" :class="{ low: left <= 10 }">{{ Math.ceil(left) }}s</span>
+        <span v-if="phase === 'play' && timed" class="secs" :class="{ low }">{{ Math.ceil(left) }}s</span>
         <span v-else-if="phase === 'play'" class="secs up">{{ clock(Math.floor(elapsed)) }}</span>
       </div>
       <div v-if="phase === 'play' && timed" class="timer" aria-hidden="true">
-        <i :style="{ width: `${(left / ROUND_SECONDS) * 100}%` }" :class="{ low: left <= 10 }"></i>
+        <i :style="{ width: `${(left / timer) * 100}%` }" :class="{ low }"></i>
       </div>
 
       <div class="table" :class="reacting" :style="{ '--n': round.friends.length }">
@@ -303,7 +313,7 @@ const untilNext = computed(() => {
     <section v-else class="done">
       <div class="card">
         <h2>{{ score }} out of {{ ROUNDS_PER_GAME }} bills right</h2>
-        <p class="points">{{ points }} points<small v-if="timed">⏱ Timer bonus included</small></p>
+        <p class="points">{{ points }} points<small v-if="timed">⏱ On the {{ timer }} second clock, {{ pointsPerBill(timer) }} a bill</small></p>
         <p>{{ verdict }}</p>
         <div v-for="(r, i) in game.rounds" :key="i" class="res-row" :class="isRight(i) ? 'good' : 'bad'">
           <span class="res-name"
@@ -464,66 +474,71 @@ p {
 .tonight {
   color: var(--muted);
 }
-.toggle {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  width: 100%;
-  margin-top: 14px;
+.timers {
+  margin: 14px 0 0;
   padding: 12px 14px;
   border: 3px solid var(--line);
   background: var(--panel);
+  box-shadow: 4px 4px 0 var(--line);
+  min-width: 0;
+}
+.timers legend {
+  float: left;
+  width: 100%;
+  margin-bottom: 10px;
+  padding: 0;
+  font-family: 'Press Start 2P', ui-monospace, monospace;
+  font-size: 12px;
+}
+.timer-btns {
+  clear: both;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+.timer-btns button {
+  display: grid;
+  gap: 2px;
+  justify-items: center;
+  min-height: 52px;
+  padding: 6px 0;
+  border: 3px solid var(--line);
+  background: var(--wall-2);
   color: var(--ink);
   font: inherit;
-  text-align: left;
-  box-shadow: 4px 4px 0 var(--line);
   cursor: pointer;
 }
-.toggle:disabled {
-  cursor: default;
-  opacity: 0.8;
+.timer-btns strong {
+  font-family: 'Press Start 2P', ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: normal;
 }
-.toggle:focus-visible {
+.timer-btns small {
+  color: var(--muted);
+  font-size: 15px;
+}
+.timer-btns button[aria-pressed='true'] {
+  background: var(--mustard);
+  color: var(--mustard-ink);
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.25);
+}
+.timer-btns button[aria-pressed='true'] small {
+  color: var(--mustard-ink);
+}
+.timer-btns button:focus-visible {
   outline: 3px solid var(--ink);
   outline-offset: 2px;
 }
-.knob {
-  flex: none;
-  position: relative;
-  width: 52px;
-  height: 28px;
-  border: 3px solid var(--line);
-  background: var(--wall-2);
+.timers:disabled button {
+  cursor: default;
 }
-.knob::after {
-  content: '';
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 18px;
-  height: 18px;
-  background: var(--muted);
-  transition: transform 0.15s steps(3);
+.timers:disabled button[aria-pressed='false'] {
+  opacity: 0.5;
 }
-.toggle[aria-checked='true'] .knob {
-  background: var(--mustard);
-}
-.toggle[aria-checked='true'] .knob::after {
-  background: var(--mustard-ink);
-  transform: translateX(24px);
-}
-.toggle-text {
-  display: grid;
-  gap: 2px;
-}
-.toggle-text strong {
-  font-family: 'Press Start 2P', ui-monospace, monospace;
-  font-size: 12px;
-  font-weight: normal;
-}
-.toggle-text small {
+.timer-blurb {
+  margin: 10px 0 0;
   color: var(--muted);
-  font-size: 16px;
+  font-size: 17px;
   line-height: 1.25;
 }
 .done .card {

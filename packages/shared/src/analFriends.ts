@@ -70,11 +70,20 @@ export interface DailyGame {
 
 export const LAUNCH_DATE = '2026-12-07'
 export const ROUNDS_PER_GAME = 5
-/** The countdown per bill when the timer is on. It's also the difficulty target: a bill should take about this long. */
-export const ROUND_SECONDS = 30
 export const POINTS_PER_BILL = 100
-/** Playing against the clock is worth 50% more. */
-export const TIMER_BONUS = 1.5
+/**
+ * Timer settings: seconds a bill (0 is no timer) and points for each right bill.
+ * The shorter the clock, the more it's worth.
+ */
+export const TIMERS: readonly { seconds: number; points: number }[] = [
+  { seconds: 0, points: 100 },
+  { seconds: 60, points: 125 },
+  { seconds: 45, points: 150 },
+  { seconds: 30, points: 200 },
+  { seconds: 15, points: 300 },
+]
+/** Points for a right bill with this timer. Anything not in TIMERS counts as no timer. */
+export const pointsPerBill = (seconds: number) => TIMERS.find((t) => t.seconds === seconds)?.points ?? POINTS_PER_BILL
 export const GBP: Money = { symbol: '£', minor: 2 }
 
 export const VENUES: Record<VenueId, { name: string; emoji: string; places: string[] }> = {
@@ -439,15 +448,15 @@ export function billsRight(game: DailyGame, results: readonly RoundResult[]): nu
   return results.filter((x, i) => x.answer === game.rounds[i]?.answer).length
 }
 
-/** 100 a bill, or 150 with the timer on. */
-export function gamePoints(game: DailyGame, results: readonly RoundResult[], timed: boolean): number {
-  return billsRight(game, results) * POINTS_PER_BILL * (timed ? TIMER_BONUS : 1)
+/** Bills right times the points the timer setting is worth. */
+export function gamePoints(game: DailyGame, results: readonly RoundResult[], timerSeconds: number): number {
+  return billsRight(game, results) * pointsPerBill(timerSeconds)
 }
 
-export function shareText(game: DailyGame, results: readonly RoundResult[], timed: boolean): string {
+export function shareText(game: DailyGame, results: readonly RoundResult[], timerSeconds: number): string {
   const right = billsRight(game, results)
   const secs = Math.round(sum(results.map((x) => x.seconds)))
   const time = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`
   const row = game.rounds.map((rd, i) => `${VENUES[rd.venue].emoji}${results[i]?.answer === rd.answer ? '😊' : '😢'}`).join(' ')
-  return `Anal Friends #${game.number} · ${right}/${game.rounds.length} · ${gamePoints(game, results, timed)} pts · ${timed ? '⏱ ' : ''}${time}\n${row}`
+  return `Anal Friends #${game.number} · ${right}/${game.rounds.length} · ${gamePoints(game, results, timerSeconds)} pts · ${timerSeconds ? `⏱${timerSeconds}s · ` : ''}${time}\n${row}`
 }
