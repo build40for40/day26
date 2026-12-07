@@ -17,7 +17,8 @@
 .mast {
   display: flex;
   align-items: center;
-  gap: .6rem;
+  flex-wrap: wrap;
+  gap: .3rem .75rem;
   margin: .7rem 0 1rem;
 }
 .mast h1 { display: flex; align-items: center; gap: .28em; }
@@ -115,3 +116,17 @@ label { display: block; margin: 0 0 .28rem; font-weight: 800; }
 
 .question-maker { min-width: 0; margin: 0; padding: .65rem .75rem; border: 1px solid var(--line); border-radius: .7rem; }
 .question-maker legend { padding-inline: .25rem; font-weight: 800; }
+
+.age-label {
+  margin: 0;
+  padding: .3rem .7rem;
+  border-radius: 999px;
+  background: #e9ddf7;
+  color: #44296a;
+  font-weight: 800;
+  font-size: .88rem;
+}
+.play-tools { display: flex; flex-wrap: wrap; gap: .4rem; }
+.actions { flex-wrap: wrap; }
+.actions button { flex-basis: 7rem; }
+.share-panel { max-width: 39rem; margin: 1rem auto 0; }

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createQuestion, makeQuestion, maths, startingIngredients, type Design } from './design'
+import { createQuestion, decodeDesign, encodeDesign, makeQuestion, maths, startingIngredients, type Design } from './design'
 
 describe('maths maker questions', () => {
   it('keeps each activity within the chosen range and offers the correct answer', () => {
@@ -40,4 +40,16 @@ it('uses a child’s first question and keeps the ingredients in range', () => {
   expect(createQuestion('make', 10, startingIngredients(frame))).toMatchObject({ first: 7, answer: 3 })
   expect(startingIngredients({ ...frame, range: 5 }).first).toBe(5)
   expect(createQuestion('add', 5, { first: 0, second: 0 }).choices).toContain(0)
+})
+
+it('shares the chosen game and starting numbers, without other drafts', () => {
+  const design: Design = {
+    world: 'sea', hero: 'dragon', object: 'shells', maths: 'make', range: 10,
+    reward: 'rocket', name: 'Dragon’s Shells 🐚',
+    questions: { make: { first: 7, second: 0 }, add: { first: 2, second: 1 } },
+  }
+  const encoded = encodeDesign(design)
+  expect(decodeDesign('#' + encoded)).toEqual({ ...design, questions: { make: { first: 7, second: 0 } } })
+  expect(decodeDesign(encoded.replace('first=7', 'first=99'))).toBeNull()
+  expect(decodeDesign(encoded.replace('hero=dragon', 'hero=constructor'))).toBeNull()
 })
