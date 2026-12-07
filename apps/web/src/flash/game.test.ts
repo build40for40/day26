@@ -21,6 +21,8 @@ describe('FlashGame', () => {
       t += 100_000
     }
     expect(game.status).toBe('done')
+    expect(game.allCorrect).toBe(true)
+    expect(game.answers).toEqual(rounds.map((r) => r.answer))
     expect(game.holdMs).toBe(5000)
     expect(game.answerMs).toBe(20_000)
     expect(game.totalMs).toBe(25_000)
@@ -61,15 +63,22 @@ describe('FlashGame', () => {
     expect(game.elapsed(4500)).toBe(4500)
   })
 
-  it('ends the game on a wrong answer, with no more time counted', () => {
+  it('carries on after a wrong answer, but the game is no longer all correct', () => {
     const game = new FlashGame(rounds)
     game.pressStart(0)
     game.pressEnd(500)
     expect(game.submit('0', 1000)).toBe('wrong')
-    expect(game.status).toBe('over')
-    expect(game.totalMs).toBe(0)
-    game.pressStart(2000)
-    expect(game.looking).toBe(false)
+    expect(game.status).toBe('playing')
+    expect(game.round).toBe(1)
+    expect(game.totalMs).toBe(1000)
+    let t = 100_000
+    while (game.status === 'playing') {
+      expect(playRound(game, t, 500, 500)).toBe('correct')
+      t += 100_000
+    }
+    expect(game.correct).toBe(4)
+    expect(game.allCorrect).toBe(false)
+    expect(game.answers[0]).toBe(0)
   })
 
   it('treats a blank answer as wrong', () => {
@@ -77,6 +86,7 @@ describe('FlashGame', () => {
     game.pressStart(0)
     game.pressEnd(500)
     expect(game.submit('  ', 1000)).toBe('wrong')
+    expect(game.correct).toBe(0)
   })
 
   it('needs a look before an answer counts, and a fresh look each round', () => {

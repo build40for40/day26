@@ -13,9 +13,15 @@ const dateLabel = londonDateLabel(date)
 
 // One go a day per device, because the numbers are the same all day. A reload mid game counts as the go.
 const earlier = loadAttempt(date)
-const stage = ref<'intro' | 'playing' | 'over' | 'done'>(
-  earlier ? (earlier.status === 'done' ? 'done' : 'over') : 'intro',
+// 'left' is a game that was started and never finished.
+const stage = ref<'intro' | 'playing' | 'left' | 'done'>(
+  earlier ? (earlier.status === 'started' ? 'left' : 'done') : 'intro',
 )
+// Older saved goes have no count: a finished one was all right, an ended one wasn't.
+const correct = ref(earlier?.correct ?? (earlier?.status === 'done' ? ROUNDS : 0))
+const answers = ref<number[]>(earlier?.answers ?? [])
+const allCorrect = computed(() => correct.value === ROUNDS)
+
 const totalMs = ref(earlier?.totalMs ?? 0)
 const holdMs = ref(earlier?.holdMs ?? 0)
 const posted = ref(earlier?.posted ?? false)
@@ -34,7 +40,7 @@ const signedIn = ref<boolean | null>(null)
 const authError = ref('')
 
 async function checkSignIn() {
-  if (stage.value !== 'done' || posted.value) return
+  if (stage.value !== 'done' || !allCorrect.value || posted.value) return
   authError.value = ''
   try {
     signedIn.value = (await getAuth()).getUser() !== null
@@ -78,6 +84,8 @@ function hardReset() {
   saveError.value = ''
   totalMs.value = 0
   holdMs.value = 0
+  correct.value = 0
+  answers.value = []
   posted.value = false
   stage.value = 'intro'
 }
@@ -121,13 +129,13 @@ function submit() {
     return
   }
   answer.value = ''
-  if (result === 'wrong') {
-    saveAttempt(date, { status: 'over' })
-    stage.value = 'over'
-  } else if (g.status === 'done') {
+  message.value = result === 'wrong' && g.status !== 'done' ? "Not quite. On to the next one, but today's leaderboard is gone." : ''
+  if (g.status === 'done') {
     totalMs.value = g.totalMs
     holdMs.value = g.holdMs
-    saveAttempt(date, { status: 'done', totalMs: g.totalMs, holdMs: g.holdMs })
+    correct.value = g.correct
+    answers.value = [...g.answers]
+    saveAttempt(date, { status: 'done', totalMs: g.totalMs, holdMs: g.holdMs, correct: g.correct, answers: [...g.answers] })
     stage.value = 'done'
     void checkSignIn()
   }
@@ -138,10 +146,10 @@ async function post() {
   saveError.value = ''
   try {
     const token = await (await getAuth()).getAccessToken()
-    await postScore({ date, name: name.value, totalMs: totalMs.value }, token)
+    await postScore({ date, name: name.value, totalMs: totalMs.value, answers: answers.value }, token)
     saveName(name.value)
     posted.value = true
-    saveAttempt(date, { status: 'done', totalMs: totalMs.value, holdMs: holdMs.value, posted: true })
+    saveAttempt(date, { status: 'done', totalMs: totalMs.value, holdMs: holdMs.value, correct: correct.value, answers: answers.value, posted: true })
     await board.value?.load()
   } catch (e) {
     saveError.value = e instanceof Error ? e.message : "Your score didn't save. Try again."
@@ -163,7 +171,7 @@ async function post() {
       <p class="muted">Today's game, {{ dateLabel }} (London). Everyone gets the same numbers.</p>
       <div class="card">
         <p>Flash the cheetah is fast, and so are you. Hold the button to see two numbers, let go and work out the answer.</p>
-        <p>Your time is how long you hold plus how long you take to answer, and every extra look adds to it. {{ ROUNDS }} rounds, lowest total wins. One wrong answer and it's over.</p>
+        <p>Your time is how long you hold plus how long you take to answer, and every extra look adds to it. {{ ROUNDS }} rounds, lowest total wins. You play all {{ ROUNDS }} whatever happens, but only {{ ROUNDS }} out of {{ ROUNDS }} goes on the leaderboard.</p>
         <p class="muted">You get one go a day.</p>
       </div>
       <button @click="start">Start</button>
@@ -204,10 +212,20 @@ async function post() {
       </form>
     </template>
 
-    <template v-else-if="stage === 'over'">
+    <template v-else-if="stage === 'left'">
       <div class="card">
-        <h2>Game over</h2>
-        <p>That one wasn't right, so there's no score today. Come back tomorrow for a fresh game, same for everyone.</p>
+        <h2>You left today's game</h2>
+        <p>It was started on this phone and not finished, so there's no score today. Come back tomorrow for a fresh game, same for everyone.</p>
+      </div>
+      <Leaderboard :date="date" />
+    </template>
+
+    <template v-else-if="stage === 'done' && !allCorrect">
+      <div class="card">
+        <h2>{{ correct }} of {{ ROUNDS }} right</h2>
+        <p class="total">{{ formatTime(totalMs) }}</p>
+        <p v-if="holdMs" class="muted">Held {{ formatTime(holdMs) }}, answering {{ formatTime(totalMs - holdMs) }}.</p>
+        <p>Only {{ ROUNDS }} out of {{ ROUNDS }} goes on the leaderboard. Come back tomorrow for a fresh game.</p>
       </div>
       <Leaderboard :date="date" />
     </template>

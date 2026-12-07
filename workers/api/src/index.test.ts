@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { exportJWK, generateKeyPair, SignJWT, createLocalJWKSet } from 'jose'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { londonDate, workosClientId } from '@day26/shared'
+import { buildFlashGame, londonDate, workosClientId } from '@day26/shared'
 import { workosIssuer } from './auth'
 import { createWorker, type Env } from './index'
 
@@ -57,7 +57,13 @@ const post = (env: Env, body: unknown, token?: string) =>
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   })
 
-const score = (over: Record<string, unknown> = {}) => ({ date: londonDate(), name: 'Sam', totalMs: 9000, ...over })
+const score = (over: Record<string, unknown> = {}) => ({
+  date: londonDate(),
+  name: 'Sam',
+  totalMs: 9000,
+  answers: buildFlashGame(londonDate()).map((r) => r.answer),
+  ...over,
+})
 
 describe('leaderboard API', () => {
   it('lets anyone read the leaderboard, fastest first', async () => {
@@ -98,6 +104,7 @@ describe('leaderboard API', () => {
     const token = await tokenFor('user_01')
     expect((await post(env, score({ totalMs: 10 }), token)).status).toBe(400)
     expect((await post(env, score({ date: '2020-01-01' }), token)).status).toBe(400)
+    expect((await post(env, score({ answers: [1, 2, 3, 4, 5] }), token)).status).toBe(400)
   })
 
   it('answers 404 elsewhere and 400 for a bad date', async () => {

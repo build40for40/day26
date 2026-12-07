@@ -79,6 +79,6 @@ Playing and reading the leaderboard need no account. Posting a score does, the s
 
 ## Flash decisions that came out of building it
 
-- One go a day per device, remembered in localStorage. Reloading mid game counts as the go, and a wrong answer leaves no score.
+- One go a day per device, remembered in localStorage. Reloading mid game counts as the go. A wrong answer doesn't end the game, but only 5 out of 5 can be posted, and the Worker checks the answers itself by rebuilding the day's game.
 - The score is the total of time held plus time answering, with answering capped at 60 seconds a round. The Worker rejects totals under 0.8 seconds a round and keeps a signed-in player's first score of the day (one row per account and date).
 - Add and subtract grow 3, 4, 5, 6, 6 digits across rounds 1, 2 and 5. Multiply is 3 digits by 1 or 2 digits, and divide is a 2 digit answer times a divisor from 2 to 19.

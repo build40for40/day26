@@ -20,7 +20,7 @@ Day 26, Rusty mental maths. A web app on phones, with three MVP games. Answers m
 - **Scores:** a shared daily leaderboard. Anyone can play and read it. To post a score the player signs in (WorkOS AuthKit, the shared 40 for 40 application) on the results screen, then picks a display name. Never store the email. This needs Worker code and the app's own store (never the site's `40for40` D1).
 - **Made up scores:** the hold time is measured in the browser, so the Worker rejects totals under 0.8 seconds a round. This won't stop a determined cheater, and that's accepted for a community game.
 - **Repeat players:** only a player's first score of the day counts, per signed-in account.
-- **One go a day:** because the numbers are the same all day, replaying would let a player memorise them. Each device gets one go, and a wrong answer leaves no score.
+- **One go a day:** because the numbers are the same all day, replaying would let a player memorise them. Each device gets one go, and a go with a wrong answer can't be posted.
 - **Out of scope:** accounts for anything but posting a score, built-in chat, investment or donations, translations, and the DIY "will it fit?" game (the stretch goal).
 
 ## 1. Pub game
@@ -42,11 +42,11 @@ The game is themed around **Flash**, a cheetah, because cheetahs are fast and yo
 - Answer time is capped at 60 seconds a round, so a phone call or a locked screen can't wreck a run. Over the cap, the round counts as the cap. Time between rounds doesn't count.
 - **Digits:** the numbers start at 3 digits and gain a digit after each right answer, up to 6.
 - **Answer:** the player types it, on a number pad.
-- **Wrong answer:** game over.
+- **Wrong answer:** the game carries on and the player finishes all 5 rounds, but only 5 out of 5 can go on the leaderboard. The results screen shows how many were right and the time.
 - **Rounds:** 5 rounds make a game.
 - **Score:** the total time across the rounds (held plus answering). Lower wins. The result screen shows the split.
 - **Operations:** the rounds alternate between add, subtract, multiply and divide.
-- **Early game over:** the game ends with no score, so failing early can't post a short time.
+- **Checked by the Worker:** the page sends the five answers with the score. The Worker rebuilds the day's game and refuses anything that isn't 5 out of 5.
 - **Multiply and divide:** use shorter numbers than add and subtract, for example 3 digits by 1 or 2 digits. Add and subtract keep growing from 3 to 6 digits.
 
 ## 3. Anal Friends (bill splitting)

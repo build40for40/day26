@@ -1,6 +1,6 @@
 import { ANSWER_CAP_MS, type FlashRound } from '@day26/shared'
 
-export type Status = 'playing' | 'over' | 'done'
+export type Status = 'playing' | 'done'
 export type Result = 'correct' | 'wrong' | 'no-look'
 
 /**
@@ -16,6 +16,9 @@ export class FlashGame {
   holdMs = 0
   /** Time answering (not holding), over the finished rounds. */
   answerMs = 0
+  /** What the player typed for each finished round, right or wrong. */
+  answers: number[] = []
+  correct = 0
   private roundHold = 0
   private roundStart: number | null = null
   private pressedAt: number | null = null
@@ -35,6 +38,11 @@ export class FlashGame {
   /** Whether the numbers have been seen this round, so an answer can be given. */
   get hasLooked(): boolean {
     return this.roundStart !== null
+  }
+
+  /** Only a game with every round right can go on the leaderboard. */
+  get allCorrect(): boolean {
+    return this.status === 'done' && this.correct === this.rounds.length
   }
 
   /** The score: everything held plus everything spent answering. */
@@ -74,16 +82,17 @@ export class FlashGame {
     if (this.status !== 'playing' || !this.current) return 'wrong'
     this.pressEnd(now)
     if (this.roundStart === null) return 'no-look'
-    if (answer.trim() === '' || Number(answer.trim()) !== this.current.answer) {
-      this.status = 'over'
-      return 'wrong'
-    }
+    // A wrong answer doesn't end the game: every round is played, but only five out of five can be posted.
+    const typed = answer.trim() === '' ? Number.NaN : Number(answer.trim())
+    const isRight = typed === this.current.answer
+    this.answers.push(Number.isFinite(typed) ? typed : -1)
+    if (isRight) this.correct += 1
     this.holdMs += this.roundHold
     this.answerMs += this.thinking(now)
     this.roundHold = 0
     this.roundStart = null
     this.round += 1
     if (this.round >= this.rounds.length) this.status = 'done'
-    return 'correct'
+    return isRight ? 'correct' : 'wrong'
   }
 }
