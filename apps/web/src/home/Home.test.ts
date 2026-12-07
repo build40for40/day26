@@ -7,7 +7,7 @@ describe('Home', () => {
     const links = mount(Home).findAll('a')
     expect(links.map((a) => a.text())).toEqual([
       expect.stringContaining('Pub game'),
-      expect.stringContaining('Cheetah Maths'),
+      expect.stringContaining('Flash'),
       expect.stringContaining('Anal Friends'),
     ])
     expect(links.map((a) => a.attributes('href'))).toEqual(['/pub/', '/flash/', '/anal-friends/'])

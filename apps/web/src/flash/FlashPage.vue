@@ -265,11 +265,14 @@ async function post() {
       <Leaderboard ref="board" :date="date" />
     </template>
 
-    <figure v-if="stage !== 'left'" class="flash" :class="[reaction, { 'at-play': stage === 'playing' }]">
+    <figure v-if="stage !== 'left'" class="flash" :class="[reaction, {
+      'at-play': stage === 'playing',
+      'with-fixture': stage !== 'playing',
+    }]">
       <figcaption v-if="flashLine && !looking">{{ flashLine }}</figcaption>
+      <FlashVoice v-if="stage !== 'playing'" />
       <div class="flash-portrait">
         <img :src="flashPortrait" alt="Flash the cheetah" width="600" height="750" />
-        <FlashVoice v-if="stage === 'intro' || stage === 'done'" />
       </div>
     </figure>
   </main>

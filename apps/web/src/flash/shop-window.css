@@ -151,3 +151,18 @@ header { position: relative; }
 @media (prefers-reduced-motion: reduce) {
   .flash img { animation: none !important; }
 }
+
+.with-fixture {
+  align-items: end;
+  gap: clamp(.35rem, 2vw, 1rem);
+  border-bottom: 3px double #9f7745;
+}
+
+.with-fixture figcaption {
+  align-self: center;
+  min-width: 0;
+}
+
+.with-fixture .flash-portrait {
+  flex-basis: min(41%, 180px);
+}
