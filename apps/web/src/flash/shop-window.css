@@ -163,3 +163,9 @@ header { position: relative; }
 .with-fixture .flash-portrait {
   flex-basis: min(41%, 180px);
 }
+
+.game-actions {
+  display: grid;
+  gap: .65rem;
+}
+.leave-practice { margin-top: .85rem; }
