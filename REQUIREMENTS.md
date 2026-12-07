@@ -7,7 +7,7 @@ Day 26, Rusty mental maths. A web app on phones, with three MVP games. Answers m
 - **A series of web based games,** all JavaScript (written in TypeScript), in one monorepo. Each game is its own package, so the three people building can work without touching each other's files.
 - The home screen and anything shared (the scoring, number helpers, the look) are packages the games import.
 - Follows the monorepo rule in `../AGENTS.md`: a pnpm workspace, one root lockfile, the pnpm version pinned in the root `package.json`.
-- **Static only:** the games are static files served at `build40for40.com/day26/` through a Cloudflare Worker with static assets and no Worker code. Add Worker code only if a game needs an API (a shared leaderboard, or Claude).
+- **Static pages plus a small API:** the games are static files served at `build40for40.com/day26/` through a Cloudflare Worker with static assets. The Worker only gets code for the leaderboard API under `/day26/api/*`.
 - **One site, a page per game:** the home screen at `build40for40.com/day26/` links to a page for each game, all in the same build.
 
 ## Shared
@@ -16,8 +16,9 @@ Day 26, Rusty mental maths. A web app on phones, with three MVP games. Answers m
 - **Where:** a phone browser, used in dead time. Works at 390px wide with no horizontal scroll. Nothing to install and no accounts.
 - **Time:** every time shown is Europe/London, with the viewer's local time beside it where it matters.
 - **Home:** one screen that lists the three games and opens each.
-- **Fresh daily:** each game has something new every day. **Open:** is the daily the same for everyone (like Wordle), or random?
-- **Scores:** **Open:** kept on the device only, or a shared leaderboard? A leaderboard needs a name and a Worker store, so it costs more to build.
+- **Fresh daily:** each game has a new daily game, the same for everyone like Wordle. It's picked from the date (Europe/London), so every player gets the same numbers with no server needed to hand them out.
+- **Scores:** a shared daily leaderboard. The player enters a name, with no account, and their score is posted. This needs Worker code and the app's own store (never the site's `40for40` D1).
+- **Open:** how to stop made up scores, since the hold time is measured in the browser, and how the leaderboard handles a repeat player on the same day.
 - **Out of scope:** accounts, built-in chat, investment or donations, translations, and the DIY "will it fit?" game (the stretch goal).
 
 ## 1. Pub game
