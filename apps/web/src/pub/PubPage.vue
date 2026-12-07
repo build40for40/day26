@@ -2,6 +2,8 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import {
   PUB_MAX_OPEN_ORDERS,
+  MAX_PUB_SCORE_EVENTS,
+  type PubScoreEvent,
   PubGame,
   formatPounds,
   formatShiftTime,
@@ -12,6 +14,7 @@ import {
   type PubActiveCustomer,
   type PubGameStatus,
 } from '@day26/shared'
+import PubLeaderboard from './PubLeaderboard.vue'
 import PubScene from './PubScene.vue'
 import TillKeypad from './TillKeypad.vue'
 import {
@@ -67,6 +70,8 @@ const feedback = ref('')
 const feedbackTone = ref<'neutral' | 'good' | 'bad'>('neutral')
 const copied = ref('')
 const now = ref(Date.now())
+
+const scoreEvents: PubScoreEvent[] = []
 
 let cheersIdx = 0
 let wrongIdx = 0
@@ -139,6 +144,7 @@ function buildDaySnapshot(done: boolean, isAbandoned = false, recorded = false):
     tipsPence: game.tipsTotalPence,
     ordersServed: game.ordersServed,
     elapsedMs: Math.round(game.elapsedMs),
+    scoreEvents: done && !isAbandoned && scoreEvents.length <= MAX_PUB_SCORE_EVENTS ? scoreEvents : undefined,
   }
 }
 
@@ -175,6 +181,7 @@ function stepFrame(timestamp: number) {
   }
   const dt = Math.min(100, Math.max(0, timestamp - lastFrame))
   lastFrame = timestamp
+  if (dt > 0 && scoreEvents.length <= MAX_PUB_SCORE_EVENTS) scoreEvents.push(dt)
   const { gameOver } = game.tick(dt)
   if (gameOver) {
     finishShift()
@@ -208,6 +215,8 @@ function selectCustomerById(id: number) {
 
 function handleServe(pence: number) {
   if (game.status !== 'playing') return
+  const order = game.selectedOrder
+  if (order && scoreEvents.length <= MAX_PUB_SCORE_EVENTS) scoreEvents.push([order.id, pence])
   const outcome = game.serve(pence)
   if (!outcome.ok) {
     if (outcome.reason === 'wrong') {
@@ -458,6 +467,7 @@ onBeforeUnmount(() => {
       <p class="copied" aria-live="polite">{{ copied }}</p>
       <p class="muted next-shift">Next shift in {{ untilNext }} (midnight UK time).</p>
     </section>
+    <PubLeaderboard v-if="status === 'gameover'" :date="date" />
   </main>
 </template>
 

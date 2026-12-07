@@ -1,4 +1,4 @@
-import { previousDate } from '@day26/shared'
+import { previousDate, type PubScoreEvent } from '@day26/shared'
 
 /** Today's pub shift on this device. localStorage can throw or be empty, so every call is guarded. */
 export interface PubDayState {
@@ -11,6 +11,8 @@ export interface PubDayState {
   tipsPence: number
   ordersServed: number
   elapsedMs: number
+  scoreEvents?: PubScoreEvent[]
+  posted?: boolean
 }
 
 export interface PubStats {

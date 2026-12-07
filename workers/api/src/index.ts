@@ -1,4 +1,4 @@
-import { londonDate, parseScore, workosClientId } from '@day26/shared'
+import { londonDate, parsePubScore, parseScore, workosClientId } from '@day26/shared'
 import type { JWTVerifyGetKey } from 'jose'
 import { authenticate, workosIssuer, workosKeys } from './auth'
 
@@ -32,11 +32,31 @@ export function createWorker(keysFor: (clientId: string) => JWTVerifyGetKey = wo
         return json({ date, scores: results })
       }
 
+      if (request.method === 'GET' && url.pathname === `${API}/pub/leaderboard`) {
+        const date = url.searchParams.get('date') ?? londonDate()
+        if (!DATE.test(date)) return json({ error: 'That date could not be read.' }, 400)
+        const { results } = await env.DB.prepare(
+          'SELECT name, takings_pence AS takingsPence, orders_served AS ordersServed FROM pub_scores WHERE date = ? ORDER BY takings_pence DESC, orders_served DESC, created_at ASC, player_id ASC LIMIT ?',
+        ).bind(date, TOP).all()
+        return json({ date, scores: results })
+      }
+
       // Posting a score needs a sign-in. The player is the token's user id, never anything the page sends.
-      if (request.method === 'POST' && url.pathname === `${API}/scores`) {
+      const pub = url.pathname === `${API}/pub/scores`
+      if (request.method === 'POST' && (pub || url.pathname === `${API}/scores`)) {
         const clientId = env.WORKOS_CLIENT_ID || workosClientId(url.hostname)
         const userId = await authenticate(request, keysFor(clientId), workosIssuer(clientId))
         if (!userId) return json({ error: 'Sign in to post your score.' }, 401)
+
+        if (pub) {
+          const score = parsePubScore(await request.json().catch(() => null), londonDate())
+          if (!score) return json({ error: 'Could not verify today’s shift.' }, 400)
+          const result = await env.DB.prepare(
+            'INSERT OR IGNORE INTO pub_scores (date, player_id, name, takings_pence, orders_served) VALUES (?, ?, ?, ?, ?)',
+          ).bind(score.date, userId, score.name, score.takingsPence, score.ordersServed).run()
+          if (result.meta.changes === 0) return json({ error: 'You already have a score for today.' }, 409)
+          return json({ ok: true }, 201)
+        }
 
         const parsed = parseScore(await request.json().catch(() => null), londonDate())
         if (!parsed.ok) return json({ error: parsed.error }, 400)
