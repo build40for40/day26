@@ -1,7 +1,11 @@
 // @vitest-environment node
+/// <reference types="node" />
+import { readFileSync } from 'node:fs'
+import { URL as NodeURL } from 'node:url'
+import { DatabaseSync } from 'node:sqlite'
 import { exportJWK, generateKeyPair, SignJWT, createLocalJWKSet } from 'jose'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { buildFlashGame, londonDate, workosClientId } from '@day26/shared'
+import { buildFlashGame, londonDate, PubGame, pubOrderTotal, workosClientId, type PubScoreEvent } from '@day26/shared'
 import { workosIssuer } from './auth'
 import { createWorker, type Env } from './index'
 
@@ -113,4 +117,59 @@ describe('leaderboard API', () => {
     expect((await call(env, '/day26/api/nope')).status).toBe(404)
     expect((await call(env, '/day26/api/leaderboard?date=soon')).status).toBe(400)
   })
+})
+
+it('posts a verified Pub shift once per signed-in player and ranks daily takings', async () => {
+  const sqlite = new DatabaseSync(':memory:')
+  try {
+    sqlite.exec(readFileSync(new NodeURL('../migrations/0003_pub_scores.sql', import.meta.url), 'utf8'))
+    const env = { DB: {
+      prepare(sql: string) {
+        const statement = sqlite.prepare(sql)
+        return { bind: (...args: (string | number)[]) => ({
+          run: async () => ({ meta: statement.run(...args) }),
+          all: async () => ({ results: statement.all(...args) }),
+        }) }
+      },
+    } as unknown as D1Database }
+
+    const date = londonDate()
+    function play(serve: boolean) {
+      const game = new PubGame(date)
+      const events: PubScoreEvent[] = []
+      game.start()
+      if (serve) {
+        const order = game.selectedOrder!
+        const answer = pubOrderTotal(order.order)
+        events.push([order.id, answer])
+        game.serve(answer)
+      }
+      while (game.status === 'playing') {
+        events.push(100)
+        game.tick(100)
+      }
+      return events
+    }
+    const postPub = (name: string, events: PubScoreEvent[], token?: string) =>
+      call(env, '/day26/api/pub/scores', {
+        method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: JSON.stringify({ date, name, events, takingsPence: 9999999 }),
+      })
+
+    const token = await tokenFor('user_pub_01')
+    expect((await postPub('No account', play(true))).status).toBe(401)
+    expect((await postPub('Invalid', [50], token)).status).toBe(400)
+    expect((await postPub('First', play(true), token)).status).toBe(201)
+    expect((await postPub('Duplicate', play(true), token)).status).toBe(409)
+    expect((await postPub('Second', play(false), await tokenFor('user_pub_02'))).status).toBe(201)
+    const leaderboard = await (await call(env, '/day26/api/pub/leaderboard')).json() as {
+      scores: { name: string; takingsPence: number; ordersServed: number }[]
+    }
+    expect(leaderboard.scores.map((row) => [row.name, row.ordersServed])).toEqual([['First', 1], ['Second', 0]])
+    expect(leaderboard.scores[0]?.takingsPence).toBeGreaterThan(0)
+    expect(leaderboard.scores[0]?.takingsPence).toBeLessThan(9999999)
+  } finally {
+    sqlite.close()
+  }
 })

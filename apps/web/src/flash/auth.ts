@@ -3,11 +3,13 @@ import { workosClientId } from '@day26/shared'
 export interface Auth {
   getUser(): { id: string } | null
   getAccessToken(): Promise<string>
-  signIn(): Promise<void>
+  signIn(options?: { state?: string }): Promise<void>
 }
 
 const FAKE_SIGNED_IN = 'day26:fake-signed-in'
 const page = () => new URL(`${import.meta.env.BASE_URL}flash/`, window.location.origin)
+
+export const pubReturnState = JSON.stringify({ returnTo: 'pub' })
 
 /** `pnpm fake` signs in without WorkOS. Production builds drop this branch. */
 const fakeAuth: Auth = {

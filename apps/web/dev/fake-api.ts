@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import type { Plugin } from 'vite'
 
 // The config is loaded by Node itself, so this file can't import the TypeScript source of @day26/shared.
@@ -9,6 +10,7 @@ export function fakeApi(): Plugin {
     { date: londonDate(), playerId: 'fake-0001', name: 'Priya', totalMs: 14200 },
     { date: londonDate(), playerId: 'fake-0002', name: 'Ben', totalMs: 18900 },
   ]
+  const pubScores: { date: string; name: string; takingsPence: number; ordersServed: number }[] = []
   return {
     name: 'day26-fake-api',
     apply: 'serve',
@@ -20,6 +22,29 @@ export function fakeApi(): Plugin {
           res.end(JSON.stringify(body))
         }
         const url = new URL(req.url ?? '/', 'http://localhost')
+        if (req.method === 'GET' && url.pathname === '/pub/leaderboard') {
+          const date = url.searchParams.get('date') ?? londonDate()
+          return send(200, { date, scores: pubScores.filter((score) => score.date === date) })
+        }
+        if (req.method === 'POST' && url.pathname === '/pub/scores') {
+          if (req.headers.authorization !== 'Bearer fake-token') return send(401, { error: 'Sign in to post your score.' })
+          let raw = ''
+          req.on('data', (chunk) => (raw += chunk))
+          req.on('end', async () => {
+            try {
+              const modulePath = fileURLToPath(new URL('../../../packages/shared/src/pub-scores.ts', import.meta.url))
+              const { parsePubScore } = await server.ssrLoadModule(modulePath)
+              const score = parsePubScore(JSON.parse(raw || 'null'), londonDate())
+              if (!score) return send(400, { error: 'Could not verify today’s shift.' })
+              if (pubScores.some((row) => row.date === score.date)) return send(409, { error: 'You already have a score for today.' })
+              pubScores.push(score)
+              return send(201, { ok: true })
+            } catch {
+              return send(400, { error: 'Could not verify today’s shift.' })
+            }
+          })
+          return
+        }
         if (req.method === 'GET' && url.pathname === '/leaderboard') {
           const date = url.searchParams.get('date') ?? londonDate()
           const rows = scores.filter((s) => s.date === date).sort((a, b) => a.totalMs - b.totalMs)
