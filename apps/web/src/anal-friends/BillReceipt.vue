@@ -11,6 +11,8 @@ const total = computed(() => props.round.lines.reduce((a, l) => a + lineTotal(l)
 const label = (l: Line) => (l.qty > 1 ? `${l.qty} × ${l.name}` : l.name)
 // When the total is the question, a several-of line shows the unit price, so there's a multiplication to do.
 const price = (l: Line) => (l.qty > 1 && !props.round.showTotal ? `@ ${num(l.price)}` : num(lineTotal(l)))
+// Who had what is scribbled on in biro, like at a real table, each at its own slight angle.
+const tilt = (j: number) => ({ transform: `rotate(${[-5, 3, -2, 4, -4, 2][j % 6]}deg)` })
 const bars = computed(() => Array.from({ length: 30 }, (_, i) => 1 + ((i * 7 + props.index * 5) % 3)))
 </script>
 
@@ -23,7 +25,7 @@ const bars = computed(() => Array.from({ length: 30 }, (_, i) => 1 + ((i * 7 + p
       </header>
       <hr />
       <p v-for="(l, j) in round.lines" :key="j" class="line">
-        <span>{{ label(l) }}<small v-if="l.who"> · {{ l.who }}</small></span>
+        <span>{{ label(l) }}<span v-if="l.who" class="biro" :style="tilt(j)">{{ l.who }}</span></span>
         <span class="amt">{{ price(l) }}</span>
       </p>
       <template v-if="round.showTotal">
@@ -89,9 +91,15 @@ hr.double {
   justify-content: space-between;
   gap: 12px;
 }
-.line small {
-  color: #8a8a90;
-  font-size: 13px;
+.biro {
+  display: inline-block;
+  margin-left: 8px;
+  font-family: 'Caveat', 'Segoe Print', 'Bradley Hand', cursive;
+  font-weight: 600;
+  font-size: 21px;
+  line-height: 0;
+  color: #1f45b5;
+  text-shadow: none;
 }
 .amt {
   white-space: nowrap;

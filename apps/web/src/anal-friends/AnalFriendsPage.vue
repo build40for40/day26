@@ -39,13 +39,7 @@ const game = generateGame(date, loadVariant(date))
 const money = (x: number) => formatMoney(x)
 const home = import.meta.env.BASE_URL
 
-// The timer buttons are hidden for now: everyone plays on 30 seconds, because the clock is what makes it exciting.
-// Flip this to bring back the choice of off, 60, 45, 30 or 15 seconds.
-const SHOW_TIMER_PICKER = false
-const FIXED_TIMER = 30
-const state = reactive<DayState>(
-  loadDay(date) ?? { results: [], reviewing: false, timer: SHOW_TIMER_PICKER ? loadTimerChoice() : FIXED_TIMER },
-)
+const state = reactive<DayState>(loadDay(date) ?? { results: [], reviewing: false, timer: loadTimerChoice() })
 const save = () => saveDay(date, state)
 const stats = ref(loadStats())
 const streak = computed(() => currentStreak(stats.value, date))
@@ -72,8 +66,7 @@ function chooseTimer(seconds: number) {
 }
 const timerBlurb = computed(() => {
   const p = pointsPerBill(timer.value)
-  if (!timed.value) return `No rush. ${p} points a bill, and a clock counts up so you can see how quick you were. Got the hang of it? 30s is the sweet spot.`
-  const mood = timer.value <= 15 ? 'Absolute chaos.' : timer.value === 30 ? 'The sweet spot. Fun and intense.' : 'A gentle nudge.'
+  const mood = timer.value <= 15 ? 'Absolute chaos.' : timer.value <= 30 ? 'Hard, but that’s the fun.' : 'Easy does it. Good for your first go.'
   return `${mood} ${timer.value} seconds a bill, ${p} points each. Run out and it counts as wrong.`
 })
 
@@ -242,7 +235,7 @@ const untilNext = computed(() => {
           <li>Five new bills every midnight UK time. Same ones for everyone.</li>
         </ul>
       </div>
-      <fieldset v-if="SHOW_TIMER_PICKER" class="timers" :disabled="state.results.length > 0">
+      <fieldset class="timers" :disabled="state.results.length > 0">
         <legend>⏱ Timer</legend>
         <div class="timer-btns">
           <button
@@ -252,9 +245,9 @@ const untilNext = computed(() => {
             :aria-pressed="timer === t.seconds"
             @click="chooseTimer(t.seconds)"
           >
-            <span v-if="t.seconds === 30" class="best">Best</span>
-            <strong>{{ t.seconds ? `${t.seconds}s` : 'Off' }}</strong>
-            <small>{{ t.points }}</small>
+            <span class="level">{{ t.label }}</span>
+            <strong>{{ t.seconds }}s</strong>
+            <small>{{ t.points }} pts</small>
           </button>
         </div>
         <p class="timer-blurb">{{ timerBlurb }}</p>
@@ -263,7 +256,7 @@ const untilNext = computed(() => {
       <button class="go" type="button" @click="startRound">
         {{ state.results.length ? `Next bill (${state.results.length + 1}/${ROUNDS_PER_GAME})` : 'Start' }}
       </button>
-      <p class="hint">⏱ {{ timed ? `${timer} seconds a bill. Run out and it counts as wrong. The clock` : 'The clock' }} only runs while a bill is on screen.</p>
+      <p class="hint">The clock only runs while a bill is on screen.</p>
     </section>
 
     <!-- A bill, or how it went. -->
@@ -509,9 +502,8 @@ p {
 }
 .timer-btns {
   clear: both;
-  padding-top: 6px;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
 }
 .timer-btns button {
@@ -519,8 +511,8 @@ p {
   display: grid;
   gap: 2px;
   justify-items: center;
-  min-height: 52px;
-  padding: 6px 0;
+  min-height: 72px;
+  padding: 8px 0;
   border: 3px solid var(--line);
   background: var(--wall-2);
   color: var(--ink);
@@ -532,19 +524,13 @@ p {
   font-size: 11px;
   font-weight: normal;
 }
-.best {
-  position: absolute;
-  top: -9px;
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 1px 5px;
-  background: var(--happy);
+.level {
+  font-size: 15px;
+  color: var(--muted);
+  line-height: 1;
+}
+.timer-btns button[aria-pressed='true'] .level {
   color: var(--mustard-ink);
-  border: 2px solid var(--line);
-  font-family: 'Press Start 2P', ui-monospace, monospace;
-  font-size: 7px;
-  line-height: 1.4;
-  white-space: nowrap;
 }
 .timer-btns small {
   color: var(--muted);

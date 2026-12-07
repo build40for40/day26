@@ -72,18 +72,19 @@ export const LAUNCH_DATE = '2026-12-07'
 export const ROUNDS_PER_GAME = 5
 export const POINTS_PER_BILL = 100
 /**
- * Timer settings: seconds a bill (0 is no timer) and points for each right bill.
- * The shorter the clock, the more it's worth.
+ * Timer settings: seconds a bill and points for each right bill. There's always a clock,
+ * because the clock is what makes it exciting. The shorter it is, the more it's worth.
  */
-export const TIMERS: readonly { seconds: number; points: number }[] = [
-  { seconds: 0, points: 100 },
-  { seconds: 60, points: 125 },
-  { seconds: 45, points: 150 },
-  { seconds: 30, points: 200 },
-  { seconds: 15, points: 300 },
+export const TIMERS: readonly { seconds: number; points: number; label: string }[] = [
+  { seconds: 60, points: 125, label: 'Easy' },
+  { seconds: 30, points: 200, label: 'Hard' },
+  { seconds: 15, points: 300, label: 'Super hard' },
 ]
-/** Points for a right bill with this timer. Anything not in TIMERS counts as no timer. */
-export const pointsPerBill = (seconds: number) => TIMERS.find((t) => t.seconds === seconds)?.points ?? POINTS_PER_BILL
+/** Games saved when there was no timer or a 45 second one still score what they did then. */
+const OLD_TIMERS: Record<number, number> = { 0: POINTS_PER_BILL, 45: 150 }
+/** Points for a right bill with this timer. */
+export const pointsPerBill = (seconds: number) =>
+  TIMERS.find((t) => t.seconds === seconds)?.points ?? OLD_TIMERS[seconds] ?? POINTS_PER_BILL
 export const GBP: Money = { symbol: '£', minor: 2 }
 
 export const VENUES: Record<VenueId, { name: string; emoji: string; places: string[] }> = {
