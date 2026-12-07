@@ -4,8 +4,6 @@ import PixelFriend from '../anal-friends/PixelFriend.vue'
 import FlashWordmark from '../flash/FlashWordmark.vue'
 import flashPortrait from '../flash/flash-portrait.webp'
 import pondFrog from './pond-frog.webp'
-import HeroOutfit from '../make/HeroOutfit.vue'
-import ToyboxMark from '../make/ToyboxMark.vue'
 import pubBackground from '../pub/art/pub-background.png'
 
 const base = import.meta.env.BASE_URL
@@ -20,10 +18,6 @@ const tableGuests = CAST.slice(0, 3)
         <p class="day">40 for 40 · Day 26 <span>{{ today }} · London</span></p>
         <h1>Get sharper at<br />mental maths.</h1>
         <p class="introduction">Quick arithmetic gets rusty when it’s out of use. Build it back a little at a time, starting with a few sums you can do in your head.</p>
-        <nav class="audience-links" aria-label="Find games by age">
-          <a href="#grown-up-games">Grown-up games <span aria-hidden="true">↓</span></a>
-          <a href="#kids-games">Kids’ games <span aria-hidden="true">↓</span></a>
-        </nav>
       </div>
       <img :src="pondFrog" alt="" width="720" height="480" />
     </header>
@@ -72,23 +66,6 @@ const tableGuests = CAST.slice(0, 3)
         </article>
       </div>
     </section>
-
-    <section id="kids-games" class="kids-section" aria-labelledby="kids-title">
-      <h2 id="kids-title" class="section-title">Kids’ games</h2>
-      <article class="maker-link" aria-labelledby="maker-title">
-        <div class="maker-copy">
-          <p class="age-label">Made for 5-year-olds</p>
-          <h3 id="maker-title"><ToyboxMark /> Maths Toybox</h3>
-          <p>Pick a hero, build a maths question, then play the game you made.</p>
-          <a :href="`${base}make/`">Make a game <span aria-hidden="true">↗</span></a>
-        </div>
-        <div class="toybox-characters" aria-hidden="true">
-          <HeroOutfit world="space" hero="robot" />
-          <HeroOutfit world="jungle" hero="frog" />
-          <HeroOutfit world="sea" hero="dragon" />
-        </div>
-      </article>
-    </section>
   </main>
 </template>
 
@@ -120,25 +97,7 @@ h1 {
   letter-spacing: -.06em;
 }
 .introduction { max-width: 50ch; color: #4a5145; font-size: clamp(.95rem, 2.2vw, 1.13rem); }
-.audience-links { display: flex; flex-wrap: wrap; gap: .55rem; margin-top: 1rem; }
-.audience-links a {
-  display: inline-flex;
-  align-items: center;
-  gap: .4rem;
-  min-height: 2.75rem;
-  padding: .35rem .65rem;
-  border: 1px solid #b3b5a5;
-  border-radius: .35rem;
-  background: #fdfbf4;
-  color: #2d3427;
-  font-weight: 700;
-  font-size: .9rem;
-  text-decoration: none;
-}
-.audience-links a:last-child { background: #eee6f6; border-color: #c9badc; color: #452b68; }
-.audience-links a:hover { text-decoration: underline; }
-.grown-up-section, .kids-section { scroll-margin-top: 1rem; margin-top: clamp(2rem, 6vw, 4.2rem); }
-.grown-up-section { padding-top: 1.2rem; border-top: 1px solid #c9cbbb; }
+.grown-up-section { margin-top: clamp(2rem, 6vw, 4.2rem); padding-top: 1.2rem; border-top: 1px solid #c9cbbb; }
 .section-title { margin: 0 0 .8rem; font: 400 clamp(1.75rem, 4vw, 2.75rem) / 1.05 Georgia, serif; }
 .practice-tips { margin-bottom: 1.35rem; }
 .practice-tips h3 { margin: 0 0 .45rem; font-size: 1rem; }
@@ -236,45 +195,7 @@ h1 {
   }
   .friends-table { position: absolute; top: 1rem; right: .6rem; width: 32%; padding-inline: .15rem; }
 }
- .kids-section {
-  padding: clamp(1rem, 3.5vw, 2.25rem);
-  border: 1px solid #cbbce2;
-  border-radius: 1.35rem;
-  background: #eee6f6;
-  color: #302241;
-}
-.kids-section .section-title { font-family: ui-rounded, system-ui, sans-serif; font-weight: 800; letter-spacing: -.04em; }
-.maker-link {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, .95fr);
-  align-items: center;
-  gap: 1rem;
-  padding: clamp(1rem, 3vw, 1.6rem);
-  border: 1px solid #d7c8e6;
-  border-radius: .9rem;
-  background: #fffdf7;
-}
-.maker-link h3 { display: flex; align-items: center; gap: .35em; margin: .35rem 0; font-size: clamp(1.3rem, 3.2vw, 2.15rem); font-weight: 800; letter-spacing: -.04em; }
-.maker-link p { margin: .3rem 0; color: #4b3b5d; }
-.maker-link .age-label { display: inline-block; padding: .22rem .6rem; border-radius: 999px; background: #e9ddf7; color: #44296a; font-size: .85rem; font-weight: 800; }
-.maker-link a {
-  display: inline-block;
-  min-height: 2.75rem;
-  margin-top: .7rem;
-  padding: .55rem .85rem;
-  border-radius: .4rem;
-  background: #54328c;
-  color: white;
-  font-weight: 700;
-  text-decoration: none;
-}
-.maker-link a:hover { text-decoration: underline; }
-.toybox-characters { display: flex; justify-content: center; align-items: end; min-width: 0; }
-.toybox-characters .hero-outfit { width: 33%; max-width: 8rem; }
-.toybox-characters .hero-outfit:nth-child(2) { transform: translateY(-.6rem); }
 @media (max-width: 510px) {
   .masthead img { align-self: center; }
-  .maker-link { grid-template-columns: minmax(0, 1fr); }
-  .toybox-characters { max-width: 15rem; margin: auto; }
 }
 </style>

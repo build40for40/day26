@@ -6,7 +6,7 @@
   "compatibility_date": "2026-11-01",
   "assets": {
     "directory": "../../apps/web/dist",
-    "run_worker_first": ["/day26/api/*"]
+    "run_worker_first": ["/day26/api/*", "/day26/make", "/day26/make/"]
   },
   "routes": [
     { "pattern": "build40for40.com/day26", "zone_name": "build40for40.com" },
