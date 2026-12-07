@@ -1,0 +1,121 @@
+export const worlds = {
+  space: { icon: '🪐', label: 'Outer Space' },
+  jungle: { icon: '🌴', label: 'Jungle' },
+  sea: { icon: '🌊', label: 'Under the sea' },
+}
+
+export const heroes = {
+  robot: { icon: '🤖', label: 'Robot' },
+  frog: { icon: '🐸', label: 'Frog' },
+  dragon: { icon: '🐉', label: 'Dragon' },
+}
+
+export const objects = {
+  stars: { icon: '⭐', label: 'Stars' },
+  apples: { icon: '🍎', label: 'Apples' },
+  shells: { icon: '🐚', label: 'Shells' },
+}
+
+export const maths = {
+  count: { icon: '123', label: 'Count' },
+  spot: { icon: '⚄', label: 'Spot how many' },
+  compare: { icon: '⚖', label: 'Which has more?' },
+  add: { icon: '+', label: 'Add' },
+  subtract: { icon: '−', label: 'Take away' },
+  make: { icon: '□', label: 'Make a full frame' },
+}
+
+export const ranges = {
+  5: { icon: '5', label: 'Up to 5' },
+  10: { icon: '10', label: 'Up to 10' },
+}
+export type NumberRange = keyof typeof ranges
+
+export const rewards = {
+  party: { icon: '🎉', label: 'Party pop' },
+  stars: { icon: '✨', label: 'Sparkle' },
+  rocket: { icon: '🚀', label: 'Rocket!' },
+}
+
+export interface Design {
+  world: keyof typeof worlds
+  hero: keyof typeof heroes
+  object: keyof typeof objects
+  maths: keyof typeof maths
+  range: NumberRange
+  reward: keyof typeof rewards
+  name: string
+}
+
+export const outfits: Record<Design['world'], Record<Design['hero'], string>> = {
+  space: { robot: 'Moon boots', frog: 'Bubble helmet', dragon: 'Jet pack' },
+  jungle: { robot: 'Explorer hat', frog: 'Trail scarf', dragon: 'Leaf cape' },
+  sea: { robot: 'Diving helmet', frog: 'Snorkel and flippers', dragon: 'Sea-dragon fins' },
+}
+
+const defaultDesign: Design = {
+  world: 'space', hero: 'robot', object: 'stars', maths: 'count', range: 5, reward: 'party', name: '',
+}
+const storageKey = 'day26:maths-maker'
+
+export function loadDesign(): Design {
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey) ?? 'null')
+    const hero = saved?.hero === 'octopus' ? 'dragon' : saved?.hero
+    if (saved && Object.hasOwn(worlds, saved.world) && Object.hasOwn(heroes, hero)
+      && Object.hasOwn(objects, saved.object) && Object.hasOwn(maths, saved.maths)
+      && Object.hasOwn(rewards, saved.reward) && typeof saved.name === 'string') {
+      return { world: saved.world, hero, object: saved.object, maths: saved.maths, range: saved.range === 10 ? 10 : 5, reward: saved.reward, name: saved.name.slice(0, 30) }
+    }
+  } catch {
+    // The maker can still run when browser storage is unavailable.
+  }
+  return { ...defaultDesign }
+}
+
+export function saveDesign(design: Design) {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(design))
+  } catch {
+    // The current design stays in memory.
+  }
+}
+
+export function makeQuestion(mode: Design['maths'], range: NumberRange, previous?: string) {
+  const limit = mode === 'spot' ? 5 : range
+  const candidates: { first: number; second: number; key: string }[] = []
+  const add = (first: number, second = 0) => candidates.push({ first, second, key: `${first}:${second}` })
+
+  for (let first = 0; first <= limit; first++) {
+    if (mode === 'make') add(first)
+    else if (mode === 'compare') {
+      for (let second = 0; second <= limit; second++) add(first, second)
+    } else if (first > 0) {
+      if (mode === 'count' || mode === 'spot') add(first)
+      else {
+        const most = mode === 'add' ? limit - first : first
+        for (let second = 0; second <= most; second++) add(first, second)
+      }
+    }
+  }
+
+  const varied = candidates.filter((choice) => choice.key !== previous)
+  const { first, second, key } = varied[Math.floor(Math.random() * varied.length)]!
+  const answer = mode === 'compare' ? Math.sign(second - first) + 1
+    : mode === 'make' ? limit - first
+    : mode === 'subtract' ? first - second
+    : first + second
+
+  if (mode === 'compare') return { first, second, answer, choices: [0, 1, 2], key }
+
+  const minimum = mode === 'subtract' || mode === 'make' ? 0 : 1
+  const start = Math.max(minimum, Math.min(answer - 1, limit - 2))
+  const choices = [start, start + 1, start + 2]
+  for (let index = choices.length - 1; index > 0; index--) {
+    const swap = Math.floor(Math.random() * (index + 1))
+    const value = choices[index]!
+    choices[index] = choices[swap]!
+    choices[swap] = value
+  }
+  return { first, second, answer, choices, key }
+}
