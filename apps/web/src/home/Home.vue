@@ -40,8 +40,8 @@ const tableGuests = CAST.slice(0, 3)
             <h3><FlashWordmark /></h3>
             <p>Peek at the cards, then do the maths from memory.</p>
             <div class="links">
-              <a :href="`${base}flash/?practice=1`" class="primary">Practice round <span aria-hidden="true">↗</span></a>
-              <a :href="`${base}flash/`">Play Flash <span aria-hidden="true">↗</span></a>
+              <a :href="`${base}flash/`" class="primary">Play Flash <span aria-hidden="true">↗</span></a>
+              <a :href="`${base}flash/?practice=1`">Practice round <span aria-hidden="true">↗</span></a>
             </div>
           </div>
         </article>
