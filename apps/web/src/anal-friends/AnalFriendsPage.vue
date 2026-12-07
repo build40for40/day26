@@ -17,6 +17,7 @@ import {
 } from '@day26/shared'
 import BillReceipt from './BillReceipt.vue'
 import PixelFriend from './PixelFriend.vue'
+import ReactingFriend, { type Reaction } from './ReactingFriend.vue'
 import type { Mood } from './sprite'
 import {
   currentStreak,
@@ -63,7 +64,7 @@ function toggleTimer() {
   save()
 }
 
-// Testing: five quick taps on the hidden spot under the total (or at the bottom of the score card) serves a new game.
+// Testing: five quick taps on the hidden spot under the total, or anywhere along the bottom of the score card, serve a new game.
 let taps = 0
 let lastTap = 0
 function secretTap() {
@@ -137,6 +138,19 @@ function next() {
 
 // Moods: everyone waits during a bill, then cheers or sulks.
 const moodOf = (): Mood => (phase.value === 'review' ? (isRight(index.value) ? 'happy' : 'sad') : 'neutral')
+// Right: the whole table cheers. Wrong: whoever you were working out slams their head on the table
+// (everyone does, for a whole-table question) and the rest wince.
+function reactionOf(i: number): Reaction {
+  if (phase.value !== 'review') return 'wait'
+  if (isRight(index.value)) return 'cheer'
+  return round.value.target === -1 || i === round.value.target ? 'doh' : 'wince'
+}
+/** The person the question is about reacts first, then the others round the table. */
+function delayOf(i: number): number {
+  const t = Math.max(0, round.value.target)
+  return i === t ? 0 : 140 + ((i - t + round.value.friends.length) % round.value.friends.length) * 90
+}
+const reacting = computed(() => (phase.value === 'review' ? (isRight(index.value) ? 'cheer' : 'doh') : ''))
 const last = computed(() => state.results[index.value])
 const reviewTitle = computed(() => {
   if (!last.value) return ''
@@ -201,10 +215,10 @@ const untilNext = computed(() => {
       <div class="card">
         <h2>Five bills. One answer each.</h2>
         <ul>
-          <li>Each bill is a receipt, some friends and one question: who owes what.</li>
-          <li>Type the amount and hit Settle. Each one takes about 30 seconds in your head.</li>
-          <li>Right and the friends cheer 😊. Wrong and they sulk 😢.</li>
-          <li>Same five bills for everyone today. New ones at midnight UK time.</li>
+          <li>Every friend has a quirk, and it changes what everyone else pays. Read the story first.</li>
+          <li>Work out what one person owes, from that receipt only.</li>
+          <li>Get it right and the table cheers. Get it wrong and they're gutted.</li>
+          <li>Five new bills every midnight UK time. Same ones for everyone.</li>
         </ul>
       </div>
       <button
@@ -239,10 +253,11 @@ const untilNext = computed(() => {
         <i :style="{ width: `${(left / ROUND_SECONDS) * 100}%` }" :class="{ low: left <= 10 }"></i>
       </div>
 
-      <div class="table" :style="{ '--n': round.friends.length }">
+      <div class="table" :class="reacting" :style="{ '--n': round.friends.length }">
+        <div v-if="reacting === 'cheer'" class="sparkles" aria-hidden="true"><i v-for="n in 10" :key="n"></i></div>
         <div v-for="(f, i) in round.friends" :key="`${index}-${i}`" class="seat" :class="[moodOf(), { target: i === round.target }]">
           <span class="sit">
-            <PixelFriend class="sprite" :look="f.look" :mood="moodOf()" :party="!!f.birthday" />
+            <ReactingFriend class="sprite" :look="f.look" :party="!!f.birthday" :reaction="reactionOf(i)" :delay="delayOf(i)" />
             <span class="plank" aria-hidden="true"></span>
           </span>
           <span class="nm">{{ f.name }}<template v-if="f.birthday"> 🎂</template></span>
@@ -291,7 +306,10 @@ const untilNext = computed(() => {
         <p class="points">{{ points }} points<small v-if="timed">⏱ Timer bonus included</small></p>
         <p>{{ verdict }}</p>
         <div v-for="(r, i) in game.rounds" :key="i" class="res-row" :class="isRight(i) ? 'good' : 'bad'">
-          <span class="res-name">{{ isRight(i) ? '😊' : '😢' }} {{ VENUES[r.venue].emoji }} {{ r.place }}</span>
+          <span class="res-name"
+            ><PixelFriend class="mini" :look="(r.friends[r.target] ?? r.friends[0]!).look" :mood="isRight(i) ? 'happy' : 'sad'" :pose="isRight(i) ? 'up' : 'rest'" />
+            {{ VENUES[r.venue].emoji }} {{ r.place }}</span
+          >
           <span class="res-q">{{ r.question }} {{ money(r.answer) }}</span>
           <span v-if="!isRight(i)" class="res-you">{{ state.results[i]?.answer == null ? 'Ran out of time' : `You said ${money(state.results[i]!.answer!)}` }}</span>
         </div>
@@ -524,6 +542,12 @@ p {
   opacity: 0;
   -webkit-tap-highlight-color: transparent;
 }
+/* On the score card it's the whole bottom strip, over the "New bills in" line, so it's easy to find. */
+.done .secret {
+  right: 0;
+  width: auto;
+  height: 76px;
+}
 .points {
   font-family: 'Press Start 2P', ui-monospace, monospace;
   color: var(--mustard);
@@ -625,10 +649,6 @@ p {
   height: 62px;
   transform: translateX(-50%);
 }
-.seat.happy .sprite,
-.seat.sad .sprite {
-  animation: bob 0.45s steps(3) 1;
-}
 .plank {
   position: absolute;
   left: 0;
@@ -659,17 +679,80 @@ p {
 .seat.sad .nm {
   color: var(--sad);
 }
-@keyframes bob {
-  0% {
-    transform: translate(-50%, 0);
+/* Wrong answer: the table jumps when the head hits it. Timed to the slam in ReactingFriend. */
+.table {
+  position: relative;
+}
+.table.doh .plank {
+  animation: thud 0.24s steps(2) 0.26s 1;
+}
+@keyframes thud {
+  0%,
+  100% {
+    transform: none;
   }
-  50% {
-    transform: translate(-50%, -8px);
+  33% {
+    transform: translate(-3px, 3px);
+  }
+  66% {
+    transform: translate(3px, -1px);
   }
 }
+/* Right answer: pixel sparkles pop over the table. */
+.sparkles {
+  position: absolute;
+  inset: -6px 0 auto;
+  height: 70px;
+  pointer-events: none;
+}
+.sparkles i {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  background: var(--mustard);
+  box-shadow:
+    6px 0 0 var(--mustard),
+    -6px 0 0 var(--mustard),
+    0 6px 0 var(--mustard),
+    0 -6px 0 var(--mustard);
+  opacity: 0;
+  animation: sparkle 0.6s steps(3) 1 both;
+}
+.sparkles i:nth-child(1) { left: 8%; top: 30px; animation-delay: 0.15s; }
+.sparkles i:nth-child(2) { left: 22%; top: 6px; animation-delay: 0.3s; }
+.sparkles i:nth-child(3) { left: 35%; top: 40px; animation-delay: 0.2s; background: var(--ink); }
+.sparkles i:nth-child(4) { left: 48%; top: 10px; animation-delay: 0.4s; }
+.sparkles i:nth-child(5) { left: 60%; top: 34px; animation-delay: 0.25s; }
+.sparkles i:nth-child(6) { left: 72%; top: 4px; animation-delay: 0.5s; }
+.sparkles i:nth-child(7) { left: 86%; top: 28px; animation-delay: 0.35s; }
+.sparkles i:nth-child(8) { left: 14%; top: 54px; animation-delay: 0.55s; }
+.sparkles i:nth-child(9) { left: 54%; top: 56px; animation-delay: 0.6s; }
+.sparkles i:nth-child(10) { left: 92%; top: 50px; animation-delay: 0.45s; }
+@keyframes sparkle {
+  0% {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.5) translateY(-10px);
+  }
+}
+.res-name .mini {
+  width: 28px;
+  height: 31px;
+  vertical-align: middle;
+}
 @media (prefers-reduced-motion: reduce) {
-  .seat .sprite {
+  .table .plank {
     animation: none !important;
+  }
+  .sparkles {
+    display: none;
   }
   .timer i {
     transition: none;
