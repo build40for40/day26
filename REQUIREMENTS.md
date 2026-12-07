@@ -25,12 +25,25 @@ Day 26, Rusty mental maths. A web app on phones, with three MVP games. Answers m
 
 ## 1. Pub game
 
-Overcooked-style drink orders. The player works out the total for each order from the drink prices.
+Overcooked-style drink orders. The player is on the till: customers walk in, queue at the bar and order, and the player works out what each order costs. Other bartenders make the drinks. How it looks and how it's built is in `apps/web/src/pub/DESIGN.md`.
 
-- Orders arrive on a queue and get harder over time, like Tetris.
-- There's a maximum backlog of orders. Hitting it ends the round.
-- **Open:** the drinks and prices, how orders get harder, how a round is scored, whether it's timed, and how the player enters an answer.
-- Graphics take the longest here, so keep them simple for the MVP.
+- **Serving:** each customer's order shows as a ticket. The oldest ticket is selected, and tapping another selects that one instead. The player types the total and presses Serve.
+- **Prices on the ticket:** each line shows its price, so the game is pure adding up. A menu board you have to remember is for later.
+- **Answer:** a till keypad. Digits fill in from the right (1, 2, 7, 0 shows £12.70), so there's no decimal point key. Clear and delete keys sit beside the digits.
+- **Quantities:** a line can be more than one of a drink ("2 × Pint of lager"), which brings in a little multiplication.
+- **The menu:** 8 drinks, every price a multiple of 10p. Four have round prices (Coke £3.00, lime and soda £2.50, pint of ale £5.50, bottle of house wine £24.00) and four don't (pint of lager £6.20, pint of stout £6.40, pint of cider £5.90, glass of red £7.30).
+- **Getting harder:** the game steps up every 30 seconds or so. Customers arrive faster, orders get more lines (1 up to 4) and bigger quantities (1 up to 3), and the drinks without round prices join from the second step. Tune it so a typical player lasts about 3 minutes.
+- **Patience:** every customer has a patience meter that empties while they wait. Serving them pays the order plus a tip of up to 15%, scaled by the patience left and rounded to 10p. At empty they tip nothing, and they stay in the queue fuming rather than leaving.
+- **Wrong answer:** the customer frowns, loses a quarter of their patience, and the player tries again. It doesn't end the game.
+- **After paying:** the customer waits a moment while a bartender pours, then leaves with the drinks. This is only for show.
+- **Game over:** at most 10 orders can be open. When a customer arrives with 10 already waiting, the pub is rammed and the game ends.
+- **Score:** takings plus tips, in pounds. Higher wins.
+- **Daily:** the customers, their orders and when they arrive (in game time) come from the day's seed, so everyone gets the same pub. One go a day per device, like the other games, and reloading mid game counts as the go.
+- **Pause:** the game pauses while the page is hidden, so a notification doesn't end a run.
+- **Sound:** none in the MVP.
+- **Graphics:** 2D pixel art of the pub from a top-down three-quarter view, kept simple. The art is generated with Gemini from the prompts in `apps/web/src/pub/art/prompts/`.
+- **Open:** whether Pub gets a leaderboard in the MVP, and if so how the Worker checks a score. It can rebuild the day's orders from the seed, but tips depend on timing.
+- **Later:** bigger tickets for longer orders so the player can choose easy ones first, giving change from a note (subtraction), half pints, a menu board to remember, and other venues (a nightclub, an underground bar, a rooftop) with cocktails or food.
 
 ## 2. Cheetah Maths (the flash card game)
 
