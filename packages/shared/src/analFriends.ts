@@ -497,8 +497,10 @@ export function parseAnalFriendsScore(body: unknown, today: string): AnalFriends
     if (typeof r !== 'object' || r === null) return null
     const { answer, seconds } = r as Record<string, unknown>
     if (answer !== null && !(Number.isSafeInteger(answer) && (answer as number) >= 0)) return null
-    // A bill can't take longer than its clock (a little slack for the last tick).
-    if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds < 0 || seconds > timer + 1) return null
+    // A bill can't take longer than its clock (a little slack for the last tick), and nobody
+    // reads a receipt and types an answer in under a second, so time can't win a tie by script.
+    if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds > timer + 1) return null
+    if (seconds < (answer === null ? 0 : 1)) return null
     clean.push({ answer: answer as number | null, seconds })
   }
   const game = generateGame(today)

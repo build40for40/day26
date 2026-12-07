@@ -11,6 +11,10 @@ export function fakeApi(): Plugin {
     { date: londonDate(), playerId: 'fake-0002', name: 'Ben', totalMs: 18900 },
   ]
   const pubScores: { date: string; name: string; takingsPence: number; ordersServed: number }[] = []
+  const analFriendsScores: { date: string; playerId: string; name: string; billsRight: number; points: number; timer: number; totalMs: number }[] = [
+    { date: londonDate(), playerId: 'fake-0001', name: 'Priya', billsRight: 4, points: 800, timer: 30, totalMs: 71000 },
+    { date: londonDate(), playerId: 'fake-0002', name: 'Ben', billsRight: 3, points: 900, timer: 15, totalMs: 52000 },
+  ]
   return {
     name: 'day26-fake-api',
     apply: 'serve',
@@ -41,6 +45,35 @@ export function fakeApi(): Plugin {
               return send(201, { ok: true })
             } catch {
               return send(400, { error: 'Could not verify today’s shift.' })
+            }
+          })
+          return
+        }
+        if (req.method === 'GET' && url.pathname === '/anal-friends/leaderboard') {
+          const date = url.searchParams.get('date') ?? londonDate()
+          const rows = analFriendsScores
+            .filter((row) => row.date === date)
+            .sort((a, b) => b.points - a.points || a.totalMs - b.totalMs)
+            .map(({ name, billsRight, points, timer, totalMs }) => ({ name, billsRight, points, timer, totalMs }))
+          return send(200, { date, scores: rows })
+        }
+        if (req.method === 'POST' && url.pathname === '/anal-friends/scores') {
+          if (req.headers.authorization !== 'Bearer fake-token') return send(401, { error: 'Sign in to post your score.' })
+          let raw = ''
+          req.on('data', (chunk) => (raw += chunk))
+          req.on('end', async () => {
+            try {
+              const modulePath = fileURLToPath(new URL('../../../packages/shared/src/analFriends.ts', import.meta.url))
+              const { parseAnalFriendsScore } = await server.ssrLoadModule(modulePath)
+              const score = parseAnalFriendsScore(JSON.parse(raw || 'null'), londonDate())
+              if (!score) return send(400, { error: 'Could not check today’s bills.' })
+              if (analFriendsScores.some((row) => row.date === score.date && row.playerId === 'user_local')) {
+                return send(409, { error: 'You already have a score for today.' })
+              }
+              analFriendsScores.push({ ...score, playerId: 'user_local' })
+              return send(201, { ok: true, points: score.points })
+            } catch {
+              return send(400, { error: 'Could not check today’s bills.' })
             }
           })
           return

@@ -202,6 +202,7 @@ it('scores an Anal Friends game on the Worker, once per signed-in player, most p
     const ana = await tokenFor('user_af_01')
     expect((await postGame({ date, name: 'Nobody', timer: 30, results: results(5, 10) })).status).toBe(401)
     expect((await postGame({ date, name: 'Cheat', timer: 30, results: results(5, 99) }, ana)).status).toBe(400)
+    expect((await postGame({ date, name: 'Bot', timer: 30, results: results(5, 0.2) }, ana)).status).toBe(400)
     expect((await postGame({ date, name: 'Old', timer: 45, results: results(5, 10) }, ana)).status).toBe(400)
     expect((await postGame({ date: '2020-01-01', name: 'Past', timer: 30, results: results(5, 10) }, ana)).status).toBe(400)
     // The page claiming points changes nothing: the Worker marks the answers itself.
