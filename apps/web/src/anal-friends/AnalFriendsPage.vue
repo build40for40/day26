@@ -14,6 +14,7 @@ import {
   ROUNDS_PER_GAME,
   VENUES,
 } from '@day26/shared'
+import AnalFriendsLeaderboard from './AnalFriendsLeaderboard.vue'
 import BillReceipt from './BillReceipt.vue'
 import PixelFriend from './PixelFriend.vue'
 import ReactingFriend, { type Reaction } from './ReactingFriend.vue'
@@ -35,7 +36,8 @@ import {
 // In dev, ?date=2027-01-15 plays another day's game.
 const devDate = import.meta.env.DEV ? new URLSearchParams(location.search).get('date') : null
 const date = devDate && /^\d{4}-\d{2}-\d{2}$/.test(devDate) ? devDate : londonDate()
-const game = generateGame(date, loadVariant(date))
+const variant = loadVariant(date)
+const game = generateGame(date, variant)
 const money = (x: number) => formatMoney(x)
 const home = import.meta.env.BASE_URL
 
@@ -76,6 +78,11 @@ const storyLines = computed(() => {
   const re = new RegExp(`\\b(${names.join('|')})\\b`, 'g')
   return round.value.story.map((line) => line.split(re).map((text) => ({ text, name: names.includes(text) })))
 })
+
+function markPosted() {
+  state.posted = true
+  save()
+}
 
 // Testing: five quick taps on the hidden spot under the total, or anywhere along the bottom of the score card, serve a new game.
 let taps = 0
@@ -345,6 +352,14 @@ const untilNext = computed(() => {
         <p class="next">New bills in {{ untilNext }} (midnight UK time).</p>
         <button class="secret" type="button" tabindex="-1" aria-hidden="true" @click="secretTap"></button>
       </div>
+      <AnalFriendsLeaderboard
+        :date="date"
+        :timer="timer"
+        :results="state.results"
+        :posted="!!state.posted"
+        :test-game="!!variant"
+        @posted="markPosted"
+      />
     </section>
   </div>
 </template>

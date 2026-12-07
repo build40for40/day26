@@ -12,6 +12,8 @@ export interface DayState {
   timer?: number
   /** Before there were timer lengths: true meant 30 seconds. */
   timed?: boolean
+  /** On the leaderboard, so the score screen stops offering to post it. */
+  posted?: boolean
 }
 
 export interface Stats {

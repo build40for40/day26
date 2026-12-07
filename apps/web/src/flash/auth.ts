@@ -10,6 +10,7 @@ const FAKE_SIGNED_IN = 'day26:fake-signed-in'
 const page = () => new URL(`${import.meta.env.BASE_URL}flash/`, window.location.origin)
 
 export const pubReturnState = JSON.stringify({ returnTo: 'pub' })
+export const analFriendsReturnState = JSON.stringify({ returnTo: 'anal-friends' })
 
 /** `pnpm fake` signs in without WorkOS. Production builds drop this branch. */
 const fakeAuth: Auth = {
