@@ -291,7 +291,7 @@ const untilNext = computed(() => {
         </template>
         <template v-else>
           <h2>This one’s in the archive</h2>
-          <p>Old bills are £1 a game. Finish today’s five and you can buy any of them from the score screen.</p>
+          <p>Old bills are £1 a game. Finish today’s five and the score screen has a button for another game.</p>
           <a class="go" :href="`${home}anal-friends/`">Today’s bills</a>
         </template>
       </div>

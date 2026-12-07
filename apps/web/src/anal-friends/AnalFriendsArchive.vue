@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { archiveDates, billsRight, dinnerNumber, gameLabel, generateGame, londonDateLabel, ROUNDS_PER_GAME } from '@day26/shared'
+import { archiveDates, dinnerNumber, gameLabel, ROUNDS_PER_GAME } from '@day26/shared'
 import { analFriendsReturnState, getAuth } from '../flash/auth'
 import { addUnlocks, loadDay, loadUnlocks } from './storage'
 
 /**
- * The archive on the score screen: every earlier day's bills plus 100 bonus games from before launch,
- * £1 each. Buying needs a sign-in, so a game you paid for follows you to another phone.
+ * One button on the score screen: £1 buys the next game you haven't played, newest first, from every
+ * earlier day and then 100 bonus games from before launch. Buying needs a sign-in, so a game you paid
+ * for follows you to another phone. A paid game you haven't finished comes first, for free.
  */
 const props = defineProps<{ today: string; current: string }>()
 
@@ -16,24 +17,16 @@ const unlocked = ref(new Set(loadUnlocks()))
 const signedIn = ref<boolean | null>(null)
 const busy = ref('')
 const error = ref('')
-const shown = ref(9)
 
+// Newest first: yesterday, the day before, then Bonus 1, 2, 3...
 const dates = archiveDates(props.today)
-const tiles = computed(() =>
-  dates.slice(0, shown.value).map((date) => {
-    const number = dinnerNumber(date)
-    const results = loadDay(date)?.results ?? []
-    const done = results.length >= ROUNDS_PER_GAME
-    return {
-      date,
-      label: gameLabel(number),
-      when: number >= 1 ? londonDateLabel(date) : '',
-      score: done ? `${billsRight(generateGame(date), results)}/${ROUNDS_PER_GAME}` : '',
-      open: done || results.length > 0 || unlocked.value.has(date),
-      current: date === props.current,
-    }
-  }),
-)
+const finished = (date: string) => (loadDay(date)?.results.length ?? 0) >= ROUNDS_PER_GAME
+const playedCount = computed(() => dates.filter(finished).length)
+/** Already paid for (or started) but not finished: play that before buying another. */
+const owed = computed(() => dates.find((d) => d !== props.current && !finished(d) && (unlocked.value.has(d) || loadDay(d))))
+/** What £1 buys next. */
+const next = computed(() => dates.find((d) => !finished(d) && !unlocked.value.has(d) && !loadDay(d)))
+const label = (date: string) => gameLabel(dinnerNumber(date))
 
 async function token() {
   return (await getAuth()).getAccessToken()
@@ -51,8 +44,9 @@ onMounted(async () => {
   }
 })
 
-async function buy(date: string) {
-  if (busy.value) return
+async function buy() {
+  const date = next.value
+  if (busy.value || !date) return
   error.value = ''
   busy.value = date
   try {
@@ -81,25 +75,16 @@ async function buy(date: string) {
 
 <template>
   <section class="card archive">
-    <h2>The archive</h2>
-    <p>One game a day is free. Want more? Any old day’s bills are £1 each, plus 100 bonus games from before we launched.</p>
-    <p v-if="signedIn === false" class="muted">You’ll sign in first, so a game you buy works on any phone.</p>
+    <h2>Want another go?</h2>
+    <a v-if="owed" class="go" :href="`${page}?play=${owed}`">Carry on with {{ label(owed) }}</a>
+    <template v-else-if="next">
+      <p>One game a day is free. After that it’s £1 a game, from yesterday back through 100 bonus games.</p>
+      <p v-if="signedIn === false" class="muted">You’ll sign in first, so what you buy works on any phone.</p>
+      <button class="go" type="button" :disabled="!!busy" @click="buy">{{ busy ? 'Opening checkout…' : 'Play another, £1' }}</button>
+    </template>
+    <p v-else>You’ve played the lot. Come back at midnight for new bills.</p>
     <p v-if="error" class="err" role="alert">{{ error }}</p>
-    <ul class="tiles">
-      <li v-for="t in tiles" :key="t.date" :class="{ current: t.current }">
-        <a v-if="t.open" class="tile" :href="`${page}?play=${t.date}`">
-          <strong>{{ t.label }}</strong>
-          <span v-if="t.when">{{ t.when }}</span>
-          <em>{{ t.current ? 'Playing' : t.score || 'Play' }}</em>
-        </a>
-        <button v-else class="tile locked" type="button" :disabled="!!busy" @click="buy(t.date)">
-          <strong>{{ t.label }}</strong>
-          <span v-if="t.when">{{ t.when }}</span>
-          <em>{{ busy === t.date ? '…' : '£1' }}</em>
-        </button>
-      </li>
-    </ul>
-    <button v-if="shown < dates.length" class="more" type="button" @click="shown += 12">Show older ({{ dates.length - shown }} more)</button>
+    <p v-if="playedCount" class="muted small">{{ playedCount }} played from the archive.</p>
   </section>
 </template>
 
@@ -117,67 +102,37 @@ async function buy(date: string) {
 .err {
   color: var(--alarm);
 }
-.tiles {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  margin: 12px 0 0;
-  padding: 0;
-  list-style: none;
-}
-.tile {
-  display: grid;
-  gap: 2px;
-  width: 100%;
-  min-height: 84px;
-  padding: 8px 6px;
-  border: 3px solid var(--line);
-  background: var(--wall-2);
-  color: var(--ink);
-  font: inherit;
+.small {
+  margin-top: 10px;
   font-size: 17px;
+}
+.go {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 56px;
+  margin-top: 12px;
+  border: 3px solid var(--line);
+  background: var(--mustard);
+  color: var(--mustard-ink);
+  font-family: 'Press Start 2P', ui-monospace, monospace;
+  font-size: 12px;
+  line-height: 1.5;
   text-align: center;
   text-decoration: none;
+  box-shadow: 4px 4px 0 var(--line);
   cursor: pointer;
 }
-.tile strong {
-  font-family: 'Press Start 2P', ui-monospace, monospace;
-  font-size: 10px;
-  line-height: 1.4;
-  color: var(--mustard);
-}
-.tile span {
-  color: var(--muted);
-}
-.tile em {
-  font-style: normal;
-  font-size: 20px;
-  color: var(--happy);
-}
-.locked em {
-  color: var(--mustard);
-}
-.current .tile {
-  border-color: var(--mustard);
-}
-.tile:disabled {
+.go:disabled {
   opacity: 0.6;
   cursor: default;
 }
-.tile:focus-visible,
-.more:focus-visible {
+.go:active:not(:disabled) {
+  transform: translate(3px, 3px);
+  box-shadow: 1px 1px 0 var(--line);
+}
+.go:focus-visible {
   outline: 3px solid var(--ink);
   outline-offset: 2px;
-}
-.more {
-  display: block;
-  width: 100%;
-  min-height: 48px;
-  margin-top: 10px;
-  border: 3px solid var(--line);
-  background: transparent;
-  color: var(--ink);
-  font: inherit;
-  cursor: pointer;
 }
 </style>
