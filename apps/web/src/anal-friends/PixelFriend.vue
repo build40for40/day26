@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { Look } from '@day26/shared'
-import { spritePixels, SPRITE_H, SPRITE_W, type Mood } from './sprite'
+import { spritePixels, SPRITE_H, SPRITE_W, type Mood, type Pose } from './sprite'
 
-const props = defineProps<{ look: Look; mood: Mood; party?: boolean }>()
-const runs = computed(() => spritePixels(props.look, props.mood, props.party ?? false))
+const props = defineProps<{ look: Look; mood: Mood; party?: boolean; pose?: Pose; sweat?: boolean }>()
+const runs = computed(() => spritePixels(props.look, props.mood, props.party ?? false, props.pose ?? 'rest', props.sweat ?? false))
 </script>
 
 <template>
