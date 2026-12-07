@@ -45,8 +45,8 @@ Requirements are in `REQUIREMENTS.md`.
 
 A pnpm workspace, all TypeScript, set up as the monorepo rule in `../AGENTS.md` says (root `pnpm-workspace.yaml`, one `pnpm-lock.yaml`, pnpm pinned under `packageManager`).
 
-- `apps/web`: Vue 3 and Vite, one site with a page per game. Each game has a folder with its own `index.html` and entry (`flash/`, `pub/`, `anal-friends/`) listed in `vite.config.ts`. Builds to `apps/web/dist/day26/`. Pub and Anal Friends are placeholder pages for whoever builds them.
-- `packages/shared`: code every game imports. The daily seed (`londonDate`, `mulberry32`), the Flash rounds (`buildFlashGame`) and the score checks (`parseScore`).
+- `apps/web`: Vue 3 and Vite, one site with a page per game. Each game has a folder with its own `index.html` and entry (`flash/`, `pub/`, `anal-friends/`) listed in `vite.config.ts`. Builds to `apps/web/dist/day26/`. Pub is a placeholder page for whoever builds it.
+- `packages/shared`: code every game imports. The daily seed (`londonDate`, `mulberry32`), the Flash rounds (`buildFlashGame`), the score checks (`parseScore`) and the Anal Friends dinners (`generateDinner`).
 - `workers/api`: one Worker named `day26` that serves `apps/web/dist` as static assets on `build40for40.com/day26/*` and runs only `/day26/api/*`. The leaderboard is a D1 database called `day26`, with migrations in `workers/api/migrations/`.
 
 Tests sit next to their code as `*.test.ts`. Every package has `check` (type-check, then tests).
@@ -73,3 +73,11 @@ Tests sit next to their code as `*.test.ts`. Every package has `check` (type-che
 - One go a day per device, remembered in localStorage. Reloading mid game counts as the go, and a wrong answer leaves no score.
 - The Worker rejects times under 0.3 seconds a round and keeps a player's first score of the day (one row per player and date).
 - Add and subtract grow 3, 4, 5, 6, 6 digits across rounds 1, 2 and 5. Multiply is 3 digits by 1 or 2 digits, and divide is a 2 digit answer times a divisor from 2 to 19.
+
+## Anal Friends decisions that came out of building it
+
+- One dinner a day in one city (New York, London or Rome), 4 to 8 friends, at most 3 with a rule other than 🤷 easy-going. Cities and personalities are data in `packages/shared/src/analFriends.ts`.
+- Rule-based friends pay first, then the 🤷 easy-going lot split whatever's left evenly. The 🍷 wine guy and a 💸 "I've got Jo" friend join that split. Food for the table is ÷ everyone at the table, birthday included.
+- City extras go on each person's bit at the same rate (New York tax and tip, London 12.5% service), and Rome's coperto counts as each person's own food. Every rule-based bit is a whole number of $8 (New York) or 8p (London), so the shortcuts on the "how bills work" card always come out exact.
+- The generator rerolls orders until every share is exact money, adds up to the bill, and makes 2 to 4 answer boxes of one rule each. Tests check it across 400 days.
+- One go a day per device, with the guesses, timer and streak in localStorage. No leaderboard yet. In dev, `?date=YYYY-MM-DD` plays another day.

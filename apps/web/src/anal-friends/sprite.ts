@@ -1,0 +1,179 @@
+import type { Look } from '@day26/shared'
+
+export type Mood = 'neutral' | 'happy' | 'mad' | 'sad'
+
+/** One run of same-coloured pixels on a row, so a sprite is ~60 rects rather than ~250. */
+export interface Run {
+  x: number
+  y: number
+  w: number
+  c: string
+}
+
+export const SPRITE_W = 18
+export const SPRITE_H = 20
+
+const SKIN = [
+  ['#f8d5b8', '#e2b190'],
+  ['#eab68e', '#cc9468'],
+  ['#c98d5f', '#a8703f'],
+  ['#9a6440', '#7b4b2c'],
+  ['#6b4329', '#52321d'],
+] as const
+const HAIR = ['#2b1b12', '#5a3a1e', '#a0522d', '#e0b85c', '#151515', '#b9b4ad', '#c2412d']
+const SHIRT = ['#e8483b', '#3b7dd8', '#f2b134', '#2fa36b', '#8e5cc9', '#ef6f9c', '#18a999', '#f07f2a']
+const INK = '#2a1d17'
+const OUTLINE = '#1a1210'
+const MOUTH = '#7a2e22'
+
+/** An 8-bit friend on an 18 × 20 grid, with a dark outline round everything. */
+export function spritePixels(look: Look, mood: Mood, party: boolean): Run[] {
+  const g: (string | null)[][] = Array.from({ length: SPRITE_H }, () => Array<string | null>(SPRITE_W).fill(null))
+  const P = (x: number, y: number, c: string | null) => {
+    const row = g[y + 1]
+    if (row && x + 1 >= 0 && x + 1 < SPRITE_W) row[x + 1] = c
+  }
+  const R = (x0: number, y0: number, x1: number, y1: number, c: string) => {
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) P(x, y, c)
+  }
+  const [skin, shade] = SKIN[look.skin % SKIN.length]!
+  const hair = HAIR[look.hair % HAIR.length]!
+  const shirt = SHIRT[look.shirt % SHIRT.length]!
+
+  // Shoulders, neck, head, ears.
+  R(3, 13, 12, 13, shirt)
+  R(2, 14, 13, 17, shirt)
+  R(6, 12, 9, 12, shade)
+  P(7, 13, skin)
+  P(8, 13, skin)
+  R(4, 4, 11, 11, skin)
+  for (const [x, y] of [[4, 4], [11, 4], [4, 11], [11, 11]] as const) P(x, y, null)
+  P(3, 7, skin)
+  P(12, 7, skin)
+  P(3, 8, shade)
+  P(12, 8, shade)
+
+  const short = () => {
+    R(4, 3, 11, 4, hair)
+    R(5, 2, 10, 2, hair)
+    P(3, 4, hair)
+    P(12, 4, hair)
+    P(3, 5, hair)
+    P(12, 5, hair)
+  }
+  switch (look.hairStyle) {
+    case 'short':
+      short()
+      break
+    case 'long':
+      short()
+      R(3, 5, 3, 12, hair)
+      R(12, 5, 12, 12, hair)
+      break
+    case 'bun':
+      short()
+      R(6, 0, 9, 1, hair)
+      break
+    case 'afro':
+      R(4, 0, 11, 0, hair)
+      R(3, 1, 12, 4, hair)
+      R(2, 2, 2, 8, hair)
+      R(13, 2, 13, 8, hair)
+      R(3, 5, 3, 8, hair)
+      R(12, 5, 12, 8, hair)
+      break
+    case 'bald':
+      P(3, 6, hair)
+      P(12, 6, hair)
+      P(9, 5, '#ffffff')
+      break
+    case 'spiky':
+      R(4, 3, 11, 4, hair)
+      for (const x of [4, 6, 8, 10]) {
+        P(x, 2, hair)
+        P(x + 1, 2, hair)
+        P(x, 1, hair)
+      }
+      break
+    case 'cap': {
+      const cap = SHIRT[(look.shirt + 3) % SHIRT.length]!
+      R(5, 1, 10, 1, cap)
+      R(4, 2, 11, 3, cap)
+      R(3, 4, 12, 4, cap)
+      P(7, 2, '#ffffff')
+      break
+    }
+  }
+
+  if (party) {
+    R(7, -1, 8, -1, '#ffffff')
+    R(7, 0, 8, 0, '#ff5aa5')
+    R(6, 1, 9, 1, '#ffd23f')
+    R(5, 2, 10, 2, '#ff5aa5')
+  }
+
+  P(6, 7, INK)
+  P(9, 7, INK)
+  if (look.glasses) for (const x of [5, 7, 8, 10]) P(x, 7, '#4a4f57')
+  switch (mood) {
+    case 'neutral':
+      R(7, 10, 8, 10, MOUTH)
+      break
+    case 'happy':
+      P(6, 9, MOUTH)
+      R(7, 10, 8, 10, MOUTH)
+      P(9, 9, MOUTH)
+      P(5, 9, '#f08a8a')
+      P(10, 9, '#f08a8a')
+      break
+    case 'mad':
+      P(5, 5, INK)
+      P(6, 6, INK)
+      P(10, 5, INK)
+      P(9, 6, INK)
+      R(7, 9, 8, 9, MOUTH)
+      P(6, 10, MOUTH)
+      P(9, 10, MOUTH)
+      R(5, 8, 5, 9, '#e8483b')
+      R(10, 8, 10, 9, '#e8483b')
+      break
+    case 'sad':
+      P(5, 6, INK)
+      P(6, 5, INK)
+      P(9, 5, INK)
+      P(10, 6, INK)
+      R(7, 9, 8, 9, MOUTH)
+      P(6, 10, MOUTH)
+      P(9, 10, MOUTH)
+      P(6, 8, '#4ea8ff')
+      P(6, 9, '#4ea8ff')
+      break
+  }
+
+  // Outline: every empty pixel touching a filled one.
+  const edge: [number, number][] = []
+  for (let y = 0; y < SPRITE_H; y++)
+    for (let x = 0; x < SPRITE_W; x++) {
+      if (g[y]![x]) continue
+      const near = [g[y - 1]?.[x], g[y + 1]?.[x], g[y]![x - 1], g[y]![x + 1]]
+      if (near.some(Boolean)) edge.push([x, y])
+    }
+  for (const [x, y] of edge) g[y]![x] = OUTLINE
+
+  const runs: Run[] = []
+  g.forEach((row, y) => {
+    let x = 0
+    while (x < SPRITE_W) {
+      const c = row[x]
+      if (!c) {
+        x++
+        continue
+      }
+      let w = 1
+      while (row[x + w] === c) w++
+      runs.push({ x, y, w, c })
+      x += w
+    }
+  })
+  return runs
+}
