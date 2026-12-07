@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { londonDate, londonDateLabel } from '@day26/shared'
+import { CAST, londonDate, londonDateLabel } from '@day26/shared'
+import PixelFriend from '../anal-friends/PixelFriend.vue'
 import FlashWordmark from '../flash/FlashWordmark.vue'
 import flashPortrait from '../flash/flash-portrait.webp'
 import pondFrog from './pond-frog.webp'
 
 const base = import.meta.env.BASE_URL
 const today = londonDateLabel(londonDate())
+const tableGuests = CAST.slice(0, 3)
 </script>
 
 <template>
@@ -54,7 +56,9 @@ const today = londonDateLabel(londonDate())
 
         <article class="game bill">
           <div class="copy">
-            <div class="receipt" aria-hidden="true"><span>÷</span><i></i><i></i></div>
+            <div class="friends-table" aria-hidden="true">
+              <PixelFriend v-for="[name, look] in tableGuests" :key="name" :look="look" mood="happy" />
+            </div>
             <h3>Anal Friends</h3>
             <p>Split the bill so every friend is happy.</p>
             <div class="links"><a :href="`${base}anal-friends/`" class="primary">Play Anal Friends <span aria-hidden="true">↗</span></a></div>
@@ -145,24 +149,29 @@ h1 {
   transform: rotate(5deg);
 }
 .bill {
-  --button: #243020;
-  --button-text: #fff9e7;
-  color: #26301f;
-  border: 1px solid #b9bd91;
-  background: repeating-conic-gradient(#e4e4c8 0% 25%, #dddfbf 0% 50%) 0 / 24px 24px;
+  --button: #ffc845;
+  --button-text: #2a1408;
+  color: #fdf1dc;
+  border: 1px solid #3c1418;
+  background: repeating-linear-gradient(90deg, #ffffff07 0 22px, transparent 22px 44px), #4a1a1f;
 }
-.receipt {
-  width: 4.2rem;
-  margin: 0 .6rem 1rem auto;
-  padding: .4rem .65rem .8rem;
-  background: #fffbeb;
-  box-shadow: 0 .35rem .75rem #343c233b;
-  color: #303a2b;
-  font: 700 1.8rem Georgia, serif;
-  text-align: center;
-  transform: rotate(-9deg);
+.bill h3 {
+  color: #ffc845;
+  font: 400 clamp(.9rem, 1.55vw, 1.35rem) / 1.4 'Press Start 2P', ui-monospace, monospace;
+  text-shadow: 2px 2px #1a1210;
 }
-.receipt i { display: block; margin-top: .22rem; border-bottom: 1px dashed #929677; }
+.bill .primary { border-radius: 0; box-shadow: 3px 3px #1a1210; }
+.friends-table {
+  display: flex;
+  justify-content: center;
+  gap: .12rem;
+  width: min(100%, 12rem);
+  margin: 0 auto 1.1rem;
+  padding: .15rem .4rem 0;
+  border-bottom: 8px solid #9a6234;
+  box-shadow: 0 4px #6f4122;
+}
+.friends-table svg { display: block; width: 31%; height: auto; }
 @media (max-width: 720px) {
   .practice-tips ul { grid-template-columns: 1fr; gap: .3rem; }
   .game-list { grid-template-columns: 1fr; }
@@ -170,6 +179,7 @@ h1 {
   .game .copy { padding-right: 35%; }
   .flash img { width: 36%; position: absolute; right: 0; bottom: 0; margin: 0; }
   .flash .copy { background: none; }
-  .pub-sign, .receipt { position: absolute; top: 1.2rem; right: .75rem; width: 4rem; }
+  .pub-sign { position: absolute; top: 1.2rem; right: .75rem; width: 4rem; }
+  .friends-table { position: absolute; top: 1rem; right: .6rem; width: 32%; padding-inline: .15rem; }
 }
 </style>
