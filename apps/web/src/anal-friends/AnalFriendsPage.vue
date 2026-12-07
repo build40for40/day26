@@ -39,7 +39,13 @@ const game = generateGame(date, loadVariant(date))
 const money = (x: number) => formatMoney(x)
 const home = import.meta.env.BASE_URL
 
-const state = reactive<DayState>(loadDay(date) ?? { results: [], reviewing: false, timer: loadTimerChoice() })
+// The timer buttons are hidden for now: everyone plays on 30 seconds, because the clock is what makes it exciting.
+// Flip this to bring back the choice of off, 60, 45, 30 or 15 seconds.
+const SHOW_TIMER_PICKER = false
+const FIXED_TIMER = 30
+const state = reactive<DayState>(
+  loadDay(date) ?? { results: [], reviewing: false, timer: SHOW_TIMER_PICKER ? loadTimerChoice() : FIXED_TIMER },
+)
 const save = () => saveDay(date, state)
 const stats = ref(loadStats())
 const streak = computed(() => currentStreak(stats.value, date))
@@ -236,7 +242,7 @@ const untilNext = computed(() => {
           <li>Five new bills every midnight UK time. Same ones for everyone.</li>
         </ul>
       </div>
-      <fieldset class="timers" :disabled="state.results.length > 0">
+      <fieldset v-if="SHOW_TIMER_PICKER" class="timers" :disabled="state.results.length > 0">
         <legend>⏱ Timer</legend>
         <div class="timer-btns">
           <button
@@ -257,7 +263,7 @@ const untilNext = computed(() => {
       <button class="go" type="button" @click="startRound">
         {{ state.results.length ? `Next bill (${state.results.length + 1}/${ROUNDS_PER_GAME})` : 'Start' }}
       </button>
-      <p class="hint">The clock only runs while a bill is on screen.</p>
+      <p class="hint">⏱ {{ timed ? `${timer} seconds a bill. Run out and it counts as wrong. The clock` : 'The clock' }} only runs while a bill is on screen.</p>
     </section>
 
     <!-- A bill, or how it went. -->
