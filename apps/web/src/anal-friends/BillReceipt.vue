@@ -45,9 +45,15 @@ const bars = computed(() => Array.from({ length: 30 }, (_, i) => 1 + ((i * 7 + p
 </template>
 
 <style scoped>
+/* The receipt sits on a red diner tray. */
 .paper-shadow {
-  filter: drop-shadow(0 6px 0 rgba(0, 0, 0, 0.35));
   margin: 14px 0;
+  padding: 12px;
+  background: var(--red, #d62128);
+  border: 3px solid var(--line);
+  box-shadow:
+    inset 0 0 0 3px var(--red-dark, #a8141b),
+    4px 4px 0 var(--line);
 }
 .receipt {
   --zig: 9px;
