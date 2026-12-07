@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { generateGame, lineTotal, parseMoney, shareText, ROUNDS_PER_GAME, VENUES, type VenueId } from './analFriends'
+import { gamePoints, generateGame, lineTotal, parseMoney, shareText, ROUNDS_PER_GAME, VENUES, type VenueId } from './analFriends'
 
 const dates = Array.from({ length: 400 }, (_, i) => new Date(Date.UTC(2026, 11, 7 + i)).toISOString().slice(0, 10))
 const games = dates.map(generateGame)
@@ -41,6 +41,15 @@ describe('generateGame', () => {
     }
   })
 
+  it('keeps every price and answer to whole pounds or 50p, so it works in your head', () => {
+    for (const r of rounds) {
+      for (const l of r.lines) expect(l.price % 50).toBe(0)
+      expect(r.answer % 50).toBe(0)
+      expect(r.working.length).toBeLessThanOrEqual(4)
+      expect(r.lines.length).toBeLessThanOrEqual(8)
+    }
+  })
+
   it('has a whole-penny answer that the working ends on', () => {
     for (const r of rounds) {
       expect(Number.isInteger(r.answer) && r.answer > 0).toBe(true)
@@ -54,7 +63,7 @@ describe('generateGame', () => {
     for (const r of rounds) {
       const total = r.lines.reduce((x, l) => x + lineTotal(l), 0)
       if (r.question.startsWith('How much is the round')) expect(r.answer).toBe(total)
-      if (r.question.includes('change')) expect([2000, 5000]).toContain(r.answer + total)
+      if (r.question.includes('change')) expect([1000, 2000, 5000]).toContain(r.answer + total)
       if (r.story.some((s) => s.includes('birthday'))) expect(r.answer * (r.friends.length - 1)).toBe(total)
       if (r.venue === 'club') expect(r.answer * r.friends.length).toBe(total)
     }
@@ -65,15 +74,22 @@ describe('generateGame', () => {
   })
 })
 
-describe('shareText', () => {
+describe('points and sharing', () => {
   const g = generateGame('2026-12-07')
-  it('shows the score, time and a face per bill, without amounts', () => {
-    const results = g.rounds.map((r, i) => ({ answer: i === 0 ? null : r.answer, seconds: 12.4 }))
-    const [head, row] = shareText(g, results).split('\n')
-    expect(head).toBe('Anal Friends #1 · 4/5 · 1:02')
+  const results = g.rounds.map((r, i) => ({ answer: i === 0 ? null : r.answer, seconds: 12.4 }))
+
+  it('gives 100 a bill, and 50% more with the timer on', () => {
+    expect(gamePoints(g, results, false)).toBe(400)
+    expect(gamePoints(g, results, true)).toBe(600)
+  })
+
+  it('shares the score, points, time and a face per bill, without amounts', () => {
+    const [head, row] = shareText(g, results, true).split('\n')
+    expect(head).toBe('Anal Friends #1 · 4/5 · 600 pts · ⏱ 1:02')
+    expect(shareText(g, results, false).split('\n')[0]).toBe('Anal Friends #1 · 4/5 · 400 pts · 1:02')
     expect(row?.match(/😊/g)).toHaveLength(4)
     expect(row?.match(/😢/g)).toHaveLength(1)
-    expect(shareText(g, results)).not.toMatch(/£|\d+\.\d\d/)
+    expect(shareText(g, results, true)).not.toMatch(/£|\d+\.\d\d/)
   })
 })
 

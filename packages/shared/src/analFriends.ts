@@ -68,7 +68,11 @@ export interface DailyGame {
 
 export const LAUNCH_DATE = '2026-12-07'
 export const ROUNDS_PER_GAME = 5
+/** The countdown per bill when the timer is on. It's also the difficulty target: a bill should take about this long. */
 export const ROUND_SECONDS = 30
+export const POINTS_PER_BILL = 100
+/** Playing against the clock is worth 50% more. */
+export const TIMER_BONUS = 1.5
 export const GBP: Money = { symbol: '£', minor: 2 }
 
 export const VENUES: Record<VenueId, { name: string; emoji: string; places: string[] }> = {
@@ -125,25 +129,29 @@ export function parseMoney(text: string, money: Money = GBP): number | null {
   return Number.isFinite(v) ? Math.round(v * 10 ** money.minor) : null
 }
 
-// Menus, in pence. Kept to round-ish prices so the sums work in your head.
+// Menus, in pence. Every price is whole pounds or 50p, so a bill works in your head in about 30 seconds.
 type Dish = readonly [string, number]
 const DINNER_MAINS: Dish[] = [
-  ['Fish & chips', 1600], ['Steak frites', 2400], ['Mushroom risotto', 1450], ['Chicken katsu', 1500],
-  ['Lamb curry', 1700], ['Burger', 1400], ['Carbonara', 1350], ['Veggie Wellington', 1800], ['Ribeye', 2800],
+  ['Fish & chips', 1600], ['Steak frites', 2400], ['Mushroom risotto', 1400], ['Chicken katsu', 1500],
+  ['Lamb curry', 1700], ['Burger', 1400], ['Carbonara', 1300], ['Veggie Wellington', 1800], ['Ribeye', 2800],
   ['Sea bass', 2100], ['Halloumi salad', 1200], ['Pie & mash', 1500],
 ]
-const DINNER_DRINKS: Dish[] = [['Pint', 650], ['Glass of red', 800], ['Glass of white', 750], ['G&T', 900], ['Spritz', 950]]
-const DINNER_SHARED: Dish[] = [['Garlic bread', 600], ['Chips', 500], ['Calamari', 900], ['Nachos', 1200], ['Olives', 450], ['Halloumi fries', 800]]
-const COFFEES: Dish[] = [['Flat white', 340], ['Oat latte', 380], ['Cappuccino', 350], ['Americano', 300], ['Chai latte', 360], ['Mocha', 390]]
-const PASTRIES: Dish[] = [['Croissant', 280], ['Cinnamon bun', 350], ['Banana bread', 320], ['Pain au chocolat', 300], ['Toastie', 650]]
-const PUB_DRINKS: Dish[] = [['Pint of lager', 680], ['Pint of IPA', 720], ['Guinness', 690], ['Cider', 650], ['G&T', 950], ['Lime & soda', 250], ['Small white wine', 700]]
+const DINNER_DRINKS: Dish[] = [['Pint', 600], ['Glass of red', 800], ['Glass of white', 700], ['G&T', 900], ['Spritz', 1000]]
+const DINNER_SHARED: Dish[] = [['Garlic bread', 600], ['Chips', 400], ['Calamari', 900], ['Nachos', 1200], ['Olives', 400], ['Halloumi fries', 800]]
+const COFFEES: Dish[] = [['Flat white', 350], ['Oat latte', 400], ['Cappuccino', 350], ['Americano', 300], ['Chai latte', 400], ['Mocha', 450]]
+const PASTRIES: Dish[] = [['Croissant', 300], ['Cinnamon bun', 350], ['Banana bread', 300], ['Pain au chocolat', 300], ['Toastie', 600]]
+const PUB_DRINKS: Dish[] = [['Pint of lager', 600], ['Pint of IPA', 700], ['Guinness', 650], ['Cider', 550], ['G&T', 900], ['Lime & soda', 250], ['Small white wine', 750]]
 const CLUB_BOTTLES: Dish[] = [['Bottle of prosecco', 6000], ['Bottle of vodka', 12000], ['Bottle of champagne', 15000], ['Bucket of beers', 4800]]
 const TAKEAWAY_MAINS: Dish[] = [
-  ['Chicken tikka', 1150], ['Lamb bhuna', 1250], ['Sweet & sour chicken', 950], ['Pad thai', 1100], ['Margherita', 1200],
-  ['Pepperoni pizza', 1400], ['Bao (3)', 900],
+  ['Chicken tikka', 1100], ['Lamb bhuna', 1200], ['Sweet & sour chicken', 950], ['Pad thai', 1100], ['Margherita', 1000],
+  ['Pepperoni pizza', 1200], ['Bao (3)', 900],
 ]
-const TAKEAWAY_SIDES: Dish[] = [['Egg fried rice', 450], ['Naan', 350], ['Spring rolls', 500], ['Chips', 300]]
-const BRUNCH_SIDES: Dish[] = [['Hash browns', 500], ['Extra bacon', 400], ['Avocado', 300], ['Halloumi', 450], ['Mushrooms', 350]]
+const TAKEAWAY_SIDES: Dish[] = [['Egg fried rice', 400], ['Naan', 300], ['Spring rolls', 500], ['Chips', 300]]
+const BRUNCH_SIDES: Dish[] = [['Hash browns', 400], ['Extra bacon', 400], ['Avocado', 300], ['Halloumi', 500], ['Mushrooms', 300]]
+
+/** Splits that come out in whole pounds, or 50p when the split is the easy part. */
+const pounds = (x: number, n: number) => x % (100 * n) === 0
+const halves = (x: number, n: number) => x % (50 * n) === 0
 
 const line = (d: Dish, who?: string, qty = 1): Line => ({ name: d[0], price: d[1], qty, who })
 
@@ -175,7 +183,7 @@ const plus = (parts: number[]) => (parts.length > 1 ? `${parts.map(F).join(' + '
 type DinnerKind = 'fair' | 'birthday' | 'teetotal' | 'tight'
 type Gen = (ctx: Ctx, kind?: DinnerKind) => Omit<Round, 'venue' | 'place'> | null
 
-/** Dinner: everyone has a main, some have a drink, and something for the table. */
+/** Dinner: everyone has a main, one or two have a drink, and something for the table. */
 const dinner: Gen = (ctx, kind = 'fair') => {
   const { r } = ctx
   const n = between(r, 3, 4)
@@ -183,7 +191,8 @@ const dinner: Gen = (ctx, kind = 'fair') => {
   const t = Math.floor(r() * n)
   const other = (t + 1 + Math.floor(r() * (n - 1))) % n
   const mains = friends.map((f) => line(pick(r, DINNER_MAINS), f.name))
-  const drinks = friends.flatMap((f, i) => (kind === 'teetotal' && i === t) || r() < 0.4 ? [] : [line(pick(r, DINNER_DRINKS), f.name)])
+  const drinkers = shuffle(r, friends.filter((_, i) => !(kind === 'teetotal' && i === t))).slice(0, between(r, 1, 2))
+  const drinks = friends.filter((f) => drinkers.includes(f)).map((f) => line(pick(r, DINNER_DRINKS), f.name))
   const shared = line(pick(r, DINNER_SHARED))
   const lines = [...mains, ...drinks, shared]
   const total = sum(lines.map(lineTotal))
@@ -192,7 +201,7 @@ const dinner: Gen = (ctx, kind = 'fair') => {
 
   switch (kind) {
     case 'fair': {
-      if (shared.price % n) return null
+      if (!halves(shared.price, n)) return null
       const mine = own(t)
       const answer = sum(mine) + shared.price / n
       return {
@@ -203,7 +212,7 @@ const dinner: Gen = (ctx, kind = 'fair') => {
       }
     }
     case 'birthday': {
-      if (total % (n - 1)) return null
+      if (!pounds(total, n - 1)) return null
       friends[other]!.birthday = true
       const B = friends[other]!.name
       return {
@@ -214,19 +223,21 @@ const dinner: Gen = (ctx, kind = 'fair') => {
       }
     }
     case 'teetotal': {
-      const food = [...mains, shared].map(lineTotal)
-      if (sum(food) % n) return null
+      // The receipt prints the total, so the food is the total minus a drink or two.
+      const drinkTotal = sum(drinks.map(lineTotal))
+      const food = total - drinkTotal
+      if (!pounds(food, n)) return null
       return {
         friends, target: t, lines, showTotal: true,
-        story: [`${T} doesn't drink, so pays an equal share of the food only (mains and ${shared.name.toLowerCase()}).`],
-        question: `What does ${T} owe?`, answer: sum(food) / n,
-        working: [`Food: ${plus(food)}`, `${F(sum(food))} ÷ ${n} = ${F(sum(food) / n)}`],
+        story: [`${T} doesn't drink, so the drinkers pay for the drinks.`, 'The food (mains and the ' + shared.name.toLowerCase() + ') is split evenly between everyone.'],
+        question: `What does ${T} owe?`, answer: food / n,
+        working: [`Drinks: ${plus(drinks.map(lineTotal))}`, `Food: ${F(total)} − ${F(drinkTotal)} = ${F(food)}`, `${F(food)} ÷ ${n} = ${F(food / n)}`],
       }
     }
     case 'tight': {
       const mine = own(other)
       const rest = total - sum(mine)
-      if (rest % (n - 1)) return null
+      if (!pounds(rest, n - 1)) return null
       const K = friends[other]!.name
       return {
         friends, target: t, lines, showTotal: true,
@@ -241,12 +252,12 @@ const dinner: Gen = (ctx, kind = 'fair') => {
 /** Café: one friend gets the coffees in, or pays for everything with a note. */
 const cafe: Gen = (ctx) => {
   const { r } = ctx
-  const n = between(r, 2, 4)
+  const n = between(r, 2, 3)
   const friends = gang(ctx, n)
   const t = Math.floor(r() * n)
   const T = friends[t]!.name
   const coffees = friends.map((f) => line(pick(r, COFFEES), f.name))
-  const food = friends.flatMap((f) => (r() < 0.6 ? [line(pick(r, PASTRIES), f.name)] : []))
+  const food = friends.flatMap((f) => (r() < 0.5 ? [line(pick(r, PASTRIES), f.name)] : []))
   const lines = [...coffees, ...food]
   const total = sum(lines.map(lineTotal))
   if (r() < 0.5) {
@@ -260,7 +271,7 @@ const cafe: Gen = (ctx) => {
       working: [`Coffees: ${plus(cups)}`, ...(mine.length ? [`${T}'s food: ${F(sum(mine))}`, `${F(sum(cups))} + ${F(sum(mine))} = ${F(answer)}`] : [`${T} had no food, so ${T} pays ${F(answer)}`])],
     }
   }
-  const note = total <= 1800 ? 2000 : total <= 4500 ? 5000 : null
+  const note = total <= 1000 ? 1000 : total <= 2000 ? 2000 : null
   if (!note) return null
   return {
     friends, target: t, lines, showTotal: false,
@@ -273,10 +284,10 @@ const cafe: Gen = (ctx) => {
 /** Pub: someone's round. The tab doesn't print a total, that's the question. */
 const pub: Gen = (ctx) => {
   const { r } = ctx
-  const kinds = shuffle(r, PUB_DRINKS).slice(0, between(r, 2, 3))
+  const kinds = shuffle(r, PUB_DRINKS).slice(0, 2)
   const qtys = kinds.map(() => between(r, 1, 3))
   const n = sum(qtys)
-  if (n < 3 || n > 6) return null
+  if (n < 3 || n > 5) return null
   const friends = gang(ctx, Math.min(n, 5))
   const t = Math.floor(r() * friends.length)
   const T = friends[t]!.name
@@ -308,7 +319,7 @@ const club: Gen = (ctx) => {
   const T = friends[t]!.name
   const entry = pick(r, [1000, 1200, 1500, 2000])
   const bottle = pick(r, CLUB_BOTTLES)
-  if (bottle[1] % n) return null
+  if (!pounds(bottle[1], n)) return null
   const lines = [line(['Entry', entry], undefined, n), line(bottle)]
   const answer = entry + bottle[1] / n
   return {
@@ -319,7 +330,7 @@ const club: Gen = (ctx) => {
   }
 }
 
-/** Takeaway: own food, with the delivery and service fees split evenly. */
+/** Takeaway: own food, with the delivery fee split evenly. */
 const takeaway: Gen = (ctx) => {
   const { r } = ctx
   const n = between(r, 3, 4)
@@ -332,16 +343,16 @@ const takeaway: Gen = (ctx) => {
     if (r() < 0.5) order.push(pick(r, TAKEAWAY_SIDES))
     return order.map((d) => line(d, f.name))
   })
-  const fees = [line(['Delivery fee', pick(r, [199, 249, 299, 349])]), line(['Service fee', pick(r, [99, 149, 199])])]
-  const feeTotal = sum(fees.map(lineTotal))
-  if (feeTotal % n) return null
+  if (food.length > 7) return null
+  const fee = line(['Delivery fee', pick(r, [200, 300, 400, 500, 600])])
+  if (!halves(fee.price, n)) return null
   const mine = food.filter((l) => l.who === T).map(lineTotal)
-  const answer = sum(mine) + feeTotal / n
+  const answer = sum(mine) + fee.price / n
   return {
-    friends, target: t, lines: [...food, ...fees], showTotal: true,
-    story: ['Everyone pays for their own food, and the fees are split evenly.'],
+    friends, target: t, lines: [...food, fee], showTotal: true,
+    story: ['Everyone pays for their own food, and the delivery fee is split evenly.'],
     question: `What does ${T} owe?`, answer,
-    working: [`${T}'s food: ${plus(mine)}`, `Fees: ${plus(fees.map(lineTotal))} ÷ ${n} = ${F(feeTotal / n)}`, `${F(sum(mine))} + ${F(feeTotal / n)} = ${F(answer)}`],
+    working: [`${T}'s food: ${plus(mine)}`, `Delivery ${F(fee.price)} ÷ ${n} = ${F(fee.price / n)}`, `${F(sum(mine))} + ${F(fee.price / n)} = ${F(answer)}`],
   }
 }
 
@@ -353,11 +364,11 @@ const brunch: Gen = (ctx) => {
   const dry = Math.floor(r() * n)
   const t = r() < 0.6 ? dry : (dry + 1) % n
   const T = friends[t]!.name
-  const bottomless = pick(r, [3200, 3500, 3800])
+  const bottomless = pick(r, [3000, 3500, 4000])
   const foodOnly = pick(r, [1800, 2000, 2200])
   const sides = shuffle(r, BRUNCH_SIDES).slice(0, between(r, 1, 2)).map((d) => line(d))
   const sideTotal = sum(sides.map(lineTotal))
-  if (sideTotal % n) return null
+  if (!halves(sideTotal, n)) return null
   const D = friends[dry]!.name
   const lines = [line(['Bottomless brunch', bottomless], undefined, n - 1), line(['Brunch, no booze', foodOnly], D), ...sides]
   const mineBase = t === dry ? foodOnly : bottomless
@@ -374,7 +385,7 @@ const GENERATORS: Record<VenueId, Gen> = { dinner, cafe, pub, club, takeaway, br
 
 /** Today's five bills. Same date, same game, for everyone. */
 export function generateGame(date: string): DailyGame {
-  const r = mulberry32(seedFromString(`anal-friends:v3:${date}`))
+  const r = mulberry32(seedFromString(`anal-friends:v4:${date}`))
   const dinners = between(r, 2, 4)
   const others = shuffle(r, ['cafe', 'pub', 'club', 'takeaway', 'brunch'] as VenueId[]).slice(0, ROUNDS_PER_GAME - dinners)
   const order = shuffle(r, [...Array<VenueId>(dinners).fill('dinner'), ...others])
@@ -401,15 +412,25 @@ export function generateGame(date: string): DailyGame {
 }
 
 export interface RoundResult {
-  /** What the player typed, or null if time ran out. */
+  /** What the player typed, or null if the timer ran out. */
   answer: number | null
   seconds: number
 }
 
-export function shareText(game: DailyGame, results: readonly RoundResult[]): string {
-  const right = results.filter((x, i) => x.answer === game.rounds[i]?.answer).length
+/** How many bills were right. */
+export function billsRight(game: DailyGame, results: readonly RoundResult[]): number {
+  return results.filter((x, i) => x.answer === game.rounds[i]?.answer).length
+}
+
+/** 100 a bill, or 150 with the timer on. */
+export function gamePoints(game: DailyGame, results: readonly RoundResult[], timed: boolean): number {
+  return billsRight(game, results) * POINTS_PER_BILL * (timed ? TIMER_BONUS : 1)
+}
+
+export function shareText(game: DailyGame, results: readonly RoundResult[], timed: boolean): string {
+  const right = billsRight(game, results)
   const secs = Math.round(sum(results.map((x) => x.seconds)))
   const time = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`
   const row = game.rounds.map((rd, i) => `${VENUES[rd.venue].emoji}${results[i]?.answer === rd.answer ? '😊' : '😢'}`).join(' ')
-  return `Anal Friends #${game.number} · ${right}/${game.rounds.length} · ${time}\n${row}`
+  return `Anal Friends #${game.number} · ${right}/${game.rounds.length} · ${gamePoints(game, results, timed)} pts · ${timed ? '⏱ ' : ''}${time}\n${row}`
 }

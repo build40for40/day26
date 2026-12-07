@@ -85,11 +85,12 @@ Playing and reading the leaderboard need no account. Posting a score does, the s
 
 ## Anal Friends decisions that came out of building it
 
-- Five quick bills a day, 30 seconds each, for a faster payoff than one long dinner. Dinner is 2 to 4 of them, and the rest are a café, pub, club, takeaway or brunch, never the same one twice in a day. Venues, places and menus are data in `packages/shared/src/analFriends.ts`, and adding a venue means a generator there.
+- Five quick bills a day, for a faster payoff than one long dinner. Dinner is 2 to 4 of them, and the rest are a café, pub, club, takeaway or brunch, never the same one twice in a day. Venues, places and menus are data in `packages/shared/src/analFriends.ts`, and adding a venue means a generator there.
 - Every bill has new friends (2 to 5) and asks one question with one amount, like what Dev owes, the cost of a round or the change from £50. London and pounds only.
-- Prices are final: no tax, tip, service or cover charge. An earlier version had them and Lawrence found it too hard even with a calculator. Takeaway delivery and service fees are the one exception, split evenly.
+- 30 seconds is the difficulty target, not a rule: a bill should take a decent mental mathmo about that long. The first five-bill version used it as a hard countdown with fiddly prices and Lawrence found it too hard. So every price is whole pounds or 50p, splits come out in whole pounds (or 50p when the split is the easy step), receipts have at most 8 lines and the working at most 4. Tests check all of it.
+- Prices are final: no tax, tip, service or cover charge. A takeaway's one delivery fee is the only extra, split evenly.
 - When the total is the answer, the receipt hides it and shows unit prices, so there's still maths to do.
-- The clock starts when the player presses Start and runs per bill. Running out of time counts as wrong, including coming back to a bill after its 30 seconds are up.
-- One go per bill. Right or wrong shows the friends happy or sad, the answer and the working, then the next bill. The end screen shows the score out of 5 and a share line with no amounts in it.
+- The ⏱ timer is a switch on the start screen, off by default and locked once the first bill is answered. On, each bill is a 30 second countdown, running out (even after a reload) counts as wrong, and right bills are worth 150 points instead of 100. Off, a clock counts up and nothing times out.
+- One go per bill. Right or wrong shows the friends happy or sad, the answer and the working, then the next bill. The end screen shows bills right, points and a share line with no amounts in it (⏱ marks a timed game).
 - The generator rerolls until the answer is a whole number of pennies. Tests check it across 400 days.
-- One go a day per device, with answers, times and a streak of days played in localStorage under `v3` keys. No leaderboard yet. In dev, `?date=YYYY-MM-DD` plays another day.
+- One go a day per device, with answers, times and a streak of days played in localStorage. The day's game is under a `v4` key and the stats under `v3`, so streaks survived the change. No leaderboard yet. In dev, `?date=YYYY-MM-DD` plays another day.
