@@ -34,6 +34,7 @@ Overcooked-style drink orders. The player works out the total for each order fro
 
 - Two very long numbers to add or subtract. They're visible only while the player holds a button.
 - The shortest hold time wins. The player can take as long as they like to do the sum once they let go.
+- The player can press the button again to see the numbers again, and every extra look adds to their hold time.
 - **Digits:** the numbers start at 3 digits and gain a digit after each right answer, up to 6.
 - **Answer:** the player types it, on a number pad.
 - **Wrong answer:** game over.
