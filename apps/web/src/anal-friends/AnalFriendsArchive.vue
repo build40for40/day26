@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { archiveDates, dinnerNumber, gameLabel, ROUNDS_PER_GAME } from '@day26/shared'
-import { analFriendsReturnState, getAuth } from '../flash/auth'
+import { getAuth, returnToCurrentPage } from '../flash/auth'
 import { addUnlocks, loadDay, loadUnlocks } from './storage'
 
 /**
@@ -52,7 +52,7 @@ async function buy() {
   try {
     const auth = await getAuth()
     if (!auth.getUser()) {
-      await auth.signIn({ state: analFriendsReturnState })
+      await auth.signIn({ state: { returnTo: returnToCurrentPage() } })
       return
     }
     const res = await fetch(`${api}/checkout`, {

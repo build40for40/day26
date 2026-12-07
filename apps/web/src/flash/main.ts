@@ -1,14 +1,16 @@
 import '../styles/base.css'
 
 import { createApp } from 'vue'
-import { analFriendsReturnState, getAuth, pubReturnState } from './auth'
+import { callbackReturnTo, getAuth } from './auth'
 import FlashPage from './FlashPage.vue'
 
-// Pub and Anal Friends use the existing allowlisted Flash callback, then go back to their own saved game.
+// Other games reuse the allowlisted Flash WorkOS callback, then return to their own page once the code is exchanged.
 const params = new URLSearchParams(window.location.search)
-const returnTo = { [pubReturnState]: 'pub/', [analFriendsReturnState]: 'anal-friends/' }[params.get('state') ?? '']
-if (params.has('code') && returnTo) {
-  void getAuth().finally(() => window.location.replace(`${import.meta.env.BASE_URL}${returnTo}`)).catch(() => {})
+const returnTo = params.has('code') ? callbackReturnTo(window.location.search) : null
+if (returnTo && new URL(returnTo).pathname !== window.location.pathname) {
+  void getAuth()
+    .catch(() => {})
+    .finally(() => window.location.replace(returnTo))
 } else {
   createApp(FlashPage).mount('#app')
 }

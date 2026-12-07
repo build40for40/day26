@@ -22,7 +22,7 @@ import BillReceipt from './BillReceipt.vue'
 import PixelFriend from './PixelFriend.vue'
 import ReactingFriend, { type Reaction } from './ReactingFriend.vue'
 import type { Mood } from './sprite'
-import { analFriendsReturnState, getAuth } from '../flash/auth'
+import { getAuth, returnToCurrentPage } from '../flash/auth'
 import {
   addUnlocks,
   currentStreak,
@@ -85,7 +85,7 @@ async function confirmPayment() {
     unlockError.value = e instanceof Error ? e.message : 'Couldn’t check that payment. Try again.'
   }
 }
-const signInToUnlock = async () => (await getAuth()).signIn({ state: analFriendsReturnState })
+const signInToUnlock = async () => (await getAuth()).signIn({ state: { returnTo: returnToCurrentPage() } })
 onMounted(() => {
   if (locked.value) void confirmPayment()
 })

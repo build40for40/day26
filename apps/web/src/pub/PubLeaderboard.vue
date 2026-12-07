@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { formatPounds, MAX_NAME_LENGTH, type PubScoreSubmission } from '@day26/shared'
-import { getAuth, pubReturnState } from '../flash/auth'
+import { getAuth, returnToCurrentPage } from '../flash/auth'
 import { savedName, saveName } from '../flash/storage'
 import { loadPubDay, savePubDay } from './storage'
 
@@ -16,6 +16,7 @@ const busy = ref(false)
 const postError = ref('')
 const boardError = ref(false)
 const rows = ref<{ name: string; takingsPence: number; ordersServed: number }[] | null>(null)
+const section = ref<HTMLElement | null>(null)
 
 async function load() {
   boardError.value = false
@@ -41,7 +42,7 @@ async function signIn() {
   busy.value = true
   postError.value = ''
   try {
-    await (await getAuth()).signIn({ state: pubReturnState })
+    await (await getAuth()).signIn({ state: { returnTo: returnToCurrentPage('#leaderboard') } })
   } catch {
     postError.value = 'Sign-in isn’t loading. Try again.'
   } finally {
@@ -80,11 +81,14 @@ async function post() {
 onMounted(() => {
   void load()
   void checkSignIn()
+  if (window.location.hash === '#leaderboard') {
+    section.value?.scrollIntoView({ block: 'start' })
+  }
 })
 </script>
 
 <template>
-  <section class="card pub-leaderboard">
+  <section id="leaderboard" ref="section" class="card pub-leaderboard">
     <h2>Today’s Pub leaderboard</h2>
     <p class="muted">Highest total takings, including tips, wins.</p>
 
