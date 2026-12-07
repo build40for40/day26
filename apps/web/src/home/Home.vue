@@ -67,6 +67,14 @@ const tableGuests = CAST.slice(0, 3)
         </article>
       </div>
     </section>
+
+    <section class="maker-link" aria-labelledby="maker-title">
+      <div>
+        <h2 id="maker-title">Make your own maths game</h2>
+        <p>Pick the world, the hero and the maths. Then play what you made.</p>
+      </div>
+      <a :href="`${base}make/`">Make a game <span aria-hidden="true">↗</span></a>
+    </section>
   </main>
 </template>
 
@@ -194,4 +202,29 @@ h1 {
   }
   .friends-table { position: absolute; top: 1rem; right: .6rem; width: 32%; padding-inline: .15rem; }
 }
+ .maker-link {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .65rem 1.25rem;
+  margin-top: 1.5rem;
+  padding: 1rem 1.25rem;
+  border: 1px solid #ccbedb;
+  border-radius: .65rem;
+  background: #eee6f6;
+  color: #2f2240;
+}
+.maker-link h2 { margin: 0; font: 400 1.4rem Georgia, serif; }
+.maker-link p { margin: .2rem 0; }
+.maker-link a {
+  display: inline-block;
+  padding: .55rem .85rem;
+  border-radius: .3rem;
+  background: #54328c;
+  color: white;
+  font-weight: 700;
+  text-decoration: none;
+}
+.maker-link a:hover { text-decoration: underline; }
 </style>
