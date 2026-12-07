@@ -1,4 +1,5 @@
 import { mulberry32, seedFromString } from './daily'
+import { cleanName } from './scores'
 
 /*
  * Anal Friends: five quick bills a day, the same for everyone. Each bill is a short
@@ -460,4 +461,53 @@ export function shareText(game: DailyGame, results: readonly RoundResult[], time
   const time = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`
   const row = game.rounds.map((rd, i) => `${VENUES[rd.venue].emoji}${results[i]?.answer === rd.answer ? '😊' : '😢'}`).join(' ')
   return `Anal Friends #${game.number} · ${right}/${game.rounds.length} · ${gamePoints(game, results, timerSeconds)} pts · ${timerSeconds ? `⏱${timerSeconds}s · ` : ''}${time}\n${row}`
+}
+
+/** What the score screen posts to the leaderboard. The Worker works out the score itself from these. */
+export interface AnalFriendsScoreSubmission {
+  date: string
+  name: string
+  /** Seconds a bill on the clock: one of TIMERS. */
+  timer: number
+  results: RoundResult[]
+}
+
+export interface AnalFriendsScore {
+  date: string
+  name: string
+  timer: number
+  billsRight: number
+  points: number
+  totalMs: number
+}
+
+/**
+ * Checks a posted game and scores it. `today` is the London date, because only today's real game
+ * can go on the board. The day's bills are the same for everyone, so they're rebuilt here and the
+ * answers marked against them: the page never says how many it got right. Null if anything's off.
+ */
+export function parseAnalFriendsScore(body: unknown, today: string): AnalFriendsScore | null {
+  if (typeof body !== 'object' || body === null) return null
+  const { date, name, timer, results } = body as Record<string, unknown>
+  if (date !== today || typeof name !== 'string' || !cleanName(name)) return null
+  if (typeof timer !== 'number' || !TIMERS.some((t) => t.seconds === timer)) return null
+  if (!Array.isArray(results) || results.length !== ROUNDS_PER_GAME) return null
+  const clean: RoundResult[] = []
+  for (const r of results as unknown[]) {
+    if (typeof r !== 'object' || r === null) return null
+    const { answer, seconds } = r as Record<string, unknown>
+    if (answer !== null && !(Number.isSafeInteger(answer) && (answer as number) >= 0)) return null
+    // A bill can't take longer than its clock (a little slack for the last tick).
+    if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds < 0 || seconds > timer + 1) return null
+    clean.push({ answer: answer as number | null, seconds })
+  }
+  const game = generateGame(today)
+  return {
+    date: today,
+    name: cleanName(name),
+    timer,
+    billsRight: billsRight(game, clean),
+    points: gamePoints(game, clean, timer),
+    totalMs: Math.round(clean.reduce((a, r) => a + r.seconds, 0) * 1000),
+  }
 }

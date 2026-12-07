@@ -5,7 +5,7 @@ import { URL as NodeURL } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
 import { exportJWK, generateKeyPair, SignJWT, createLocalJWKSet } from 'jose'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { buildFlashGame, londonDate, PubGame, pubOrderTotal, workosClientId, type PubScoreEvent } from '@day26/shared'
+import { buildFlashGame, generateGame, londonDate, PubGame, pubOrderTotal, workosClientId, type PubScoreEvent } from '@day26/shared'
 import { workosIssuer } from './auth'
 import { createWorker, type Env } from './index'
 
@@ -169,6 +169,57 @@ it('posts a verified Pub shift once per signed-in player and ranks daily takings
     expect(leaderboard.scores.map((row) => [row.name, row.ordersServed])).toEqual([['First', 1], ['Second', 0]])
     expect(leaderboard.scores[0]?.takingsPence).toBeGreaterThan(0)
     expect(leaderboard.scores[0]?.takingsPence).toBeLessThan(9999999)
+  } finally {
+    sqlite.close()
+  }
+})
+
+it('scores an Anal Friends game on the Worker, once per signed-in player, most points first', async () => {
+  const sqlite = new DatabaseSync(':memory:')
+  try {
+    sqlite.exec(readFileSync(new NodeURL('../migrations/0004_anal_friends_scores.sql', import.meta.url), 'utf8'))
+    const env = { DB: {
+      prepare(sql: string) {
+        const statement = sqlite.prepare(sql)
+        return { bind: (...args: (string | number)[]) => ({
+          run: async () => ({ meta: statement.run(...args) }),
+          all: async () => ({ results: statement.all(...args) }),
+        }) }
+      },
+    } as unknown as D1Database }
+
+    const date = londonDate()
+    const bills = generateGame(date).rounds
+    // Right on the first `right` bills, wrong on the rest, each taking `seconds`.
+    const results = (right: number, seconds: number) => bills.map((b, i) => ({ answer: i < right ? b.answer : b.answer + 1, seconds }))
+    const postGame = (body: unknown, token?: string) =>
+      call(env, '/day26/api/anal-friends/scores', {
+        method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: JSON.stringify(body),
+      })
+
+    const ana = await tokenFor('user_af_01')
+    expect((await postGame({ date, name: 'Nobody', timer: 30, results: results(5, 10) })).status).toBe(401)
+    expect((await postGame({ date, name: 'Cheat', timer: 30, results: results(5, 99) }, ana)).status).toBe(400)
+    expect((await postGame({ date, name: 'Old', timer: 45, results: results(5, 10) }, ana)).status).toBe(400)
+    expect((await postGame({ date: '2020-01-01', name: 'Past', timer: 30, results: results(5, 10) }, ana)).status).toBe(400)
+    // The page claiming points changes nothing: the Worker marks the answers itself.
+    expect((await postGame({ date, name: 'Ana', timer: 30, results: results(4, 12), points: 99999 }, ana)).status).toBe(201)
+    expect((await postGame({ date, name: 'Again', timer: 30, results: results(5, 1) }, ana)).status).toBe(409)
+    expect((await postGame({ date, name: 'Ben', timer: 15, results: results(3, 8) }, await tokenFor('user_af_02'))).status).toBe(201)
+    expect((await postGame({ date, name: 'Cal', timer: 60, results: results(5, 40) }, await tokenFor('user_af_03'))).status).toBe(201)
+
+    const board = await (await call(env, '/day26/api/anal-friends/leaderboard')).json() as {
+      scores: { name: string; billsRight: number; points: number; timer: number; totalMs: number }[]
+    }
+    // 3 right on 15s (900) beats 4 right on 30s (800) beats 5 right on 60s (625).
+    expect(board.scores.map((r) => [r.name, r.billsRight, r.points, r.timer])).toEqual([
+      ['Ben', 3, 900, 15],
+      ['Ana', 4, 800, 30],
+      ['Cal', 5, 625, 60],
+    ])
+    expect(board.scores[0]?.totalMs).toBe(40000)
   } finally {
     sqlite.close()
   }
