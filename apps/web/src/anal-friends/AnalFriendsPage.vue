@@ -22,6 +22,7 @@ import {
 import AnalFriendsLeaderboard from './AnalFriendsLeaderboard.vue'
 import BillReceipt from './BillReceipt.vue'
 import PixelFriend from './PixelFriend.vue'
+import PixelIcon from './PixelIcon.vue'
 import ReactingFriend, { type Reaction } from './ReactingFriend.vue'
 import type { Mood } from './sprite'
 import { getAuth, returnToCurrentPage } from '../flash/auth'
@@ -383,7 +384,7 @@ const untilNext = computed(() => {
         <button v-if="isReplay" class="back back-btn" type="button" @click="backToDailyResults">← Today’s results</button>
         <a v-else-if="archive" class="back" :href="`${home}anal-friends/`">← Today’s bills</a>
         <a v-else class="back" :href="home">← Rusty mental maths</a>
-        <span v-if="streak" class="streak">🔥 {{ streak }}</span>
+        <span v-if="streak" class="streak"><PixelIcon name="flame" /> {{ streak }}</span>
       </div>
       <h1 v-if="phase === 'intro' || phase === 'done'">Anal<br />Friends</h1>
       <p class="sub">
@@ -396,7 +397,7 @@ const untilNext = computed(() => {
           :key="i"
           :class="{ now: i === activeState.results.length && phase === 'play', right: i < activeState.results.length && isRight(i), wrong: i < activeState.results.length && !isRight(i) }"
         >
-          <span>{{ VENUES[r.venue].emoji }}</span>
+          <PixelIcon :name="r.venue" />
         </li>
       </ol>
     </header>
@@ -432,7 +433,7 @@ const untilNext = computed(() => {
         </ul>
       </div>
       <fieldset class="timers" :disabled="activeState.results.length > 0">
-        <legend>⏱ Timer</legend>
+        <legend><PixelIcon name="clock" /> Timer</legend>
         <div class="timer-btns">
           <button
             v-for="t in TIMERS"
@@ -448,7 +449,7 @@ const untilNext = computed(() => {
         </div>
         <p class="timer-blurb">{{ timerBlurb }}</p>
       </fieldset>
-      <p class="tonight">{{ archive ? 'The bills:' : 'Today:' }} <span v-for="(r, i) in activeGame.rounds" :key="i">{{ VENUES[r.venue].emoji }} {{ VENUES[r.venue].name }}<template v-if="i < activeGame.rounds.length - 1">, </template></span></p>
+      <p class="tonight">{{ archive ? 'The bills:' : 'Today:' }} <span v-for="(r, i) in activeGame.rounds" :key="i"><PixelIcon :name="r.venue" /> {{ VENUES[r.venue].name }}<template v-if="i < activeGame.rounds.length - 1">, </template></span></p>
       <button class="go" type="button" @click="startRound">
         {{ activeState.results.length ? `Next bill (${activeState.results.length + 1}/${ROUNDS_PER_GAME})` : 'Start' }}
       </button>
@@ -458,7 +459,7 @@ const untilNext = computed(() => {
     <!-- A bill, or how it went. -->
     <section v-else-if="phase === 'play' || phase === 'review'" class="bill">
       <div class="bill-head">
-        <h2>{{ venue.emoji }} {{ venue.name }} <span class="of">{{ index + 1 }}/{{ ROUNDS_PER_GAME }}</span></h2>
+        <h2><PixelIcon :name="round.venue" /> {{ venue.name }} <span class="of">{{ index + 1 }}/{{ ROUNDS_PER_GAME }}</span></h2>
         <span v-if="phase === 'play' && timed" class="secs" :class="{ low }">{{ Math.ceil(left) }}s</span>
         <span v-else-if="phase === 'play'" class="secs up">{{ clock(Math.floor(elapsed)) }}</span>
       </div>
@@ -518,12 +519,12 @@ const untilNext = computed(() => {
     <section v-else class="done">
       <div class="card">
         <h2>{{ score }} out of {{ ROUNDS_PER_GAME }} bills right</h2>
-        <p class="points">{{ points }} points<small v-if="timed">⏱ On the {{ timer }} second clock, {{ pointsPerBill(timer) }} a bill</small></p>
+        <p class="points">{{ points }} points<small v-if="timed"><PixelIcon name="clock" /> On the {{ timer }} second clock, {{ pointsPerBill(timer) }} a bill</small></p>
         <p>{{ verdict }}</p>
         <div v-for="(r, i) in activeGame.rounds" :key="i" class="res-row" :class="isRight(i) ? 'good' : 'bad'">
           <span class="res-name"
             ><PixelFriend class="mini" :look="(r.friends[r.target] ?? r.friends[0]!).look" :mood="isRight(i) ? 'happy' : 'sad'" :pose="isRight(i) ? 'up' : 'rest'" />
-            {{ VENUES[r.venue].emoji }} {{ r.place }}</span
+            <PixelIcon :name="r.venue" /> {{ r.place }}</span
           >
           <span class="res-q">{{ r.question }} {{ money(r.answer) }}</span>
           <span v-if="!isRight(i)" class="res-you">{{ activeState.results[i]?.answer == null ? 'Ran out of time' : `You said ${money(activeState.results[i]!.answer!)}` }}</span>
@@ -535,7 +536,10 @@ const untilNext = computed(() => {
         <p v-if="signedIn === false" class="play-again-note">Sign in to submit today’s score &amp; play unlimited random games.</p>
         <p v-if="signInError" class="err" role="alert">{{ signInError }}</p>
         <button v-if="isReplay" class="go secondary" type="button" @click="backToDailyResults">Today’s results &amp; leaderboard</button>
-        <textarea id="share-text" class="share" readonly :value="share" aria-label="Share text"></textarea>
+        <div class="slip">
+          <p class="slip-head" aria-hidden="true">FOR THE GROUP CHAT</p>
+          <textarea id="share-text" class="share" readonly :value="share" aria-label="Share text"></textarea>
+        </div>
         <button class="go secondary" type="button" @click="copy">Copy result</button>
         <p class="copied" aria-live="polite">{{ copied }}</p>
         <dl class="stats">
@@ -683,6 +687,10 @@ p {
   border: 3px solid var(--line);
   font-size: 18px;
   opacity: 0.6;
+}
+.pips .px-icon {
+  width: 24px;
+  height: 24px;
 }
 .pips li.now {
   opacity: 1;
@@ -1224,20 +1232,47 @@ a.go {
   margin-top: 10px;
   color: var(--muted);
 }
+/* The share text, printed on a little torn-off receipt slip on a red tray, like the bills. */
+.slip {
+  margin-top: 14px;
+  padding: 10px;
+  background: var(--red);
+  border: 3px solid var(--line);
+  box-shadow: inset 0 0 0 3px var(--red-dark);
+}
+.slip-head,
 .share {
+  --zig: 7px;
   display: block;
   width: 100%;
-  margin-top: 8px;
+  margin: 0;
+  background: var(--paper);
+  color: var(--print);
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+}
+.slip-head {
+  padding: calc(var(--zig) + 8px) 14px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-align: center;
+  border-bottom: 2px dashed #b9b9bd;
+  mask: conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) top / calc(2 * var(--zig)) 51% repeat-x,
+    linear-gradient(#000 0 0) bottom / 100% 51% no-repeat;
+}
+.share {
   resize: none;
-  background: var(--wall-2);
-  color: var(--ink);
-  border: 2px solid var(--line);
-  font-family: ui-monospace, monospace;
-  font-size: 16px;
+  border: 0;
+  font-size: 15px;
   line-height: 1.5;
-  padding: 10px;
+  padding: 8px 14px calc(var(--zig) + 10px);
   field-sizing: content;
   min-height: 4.5em;
+  mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / calc(2 * var(--zig)) 51% repeat-x,
+    linear-gradient(#000 0 0) top / 100% 51% no-repeat;
+}
+.share:focus {
+  outline: none;
 }
 .copied {
   min-height: 1em;
