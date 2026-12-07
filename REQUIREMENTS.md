@@ -37,7 +37,9 @@ Overcooked-style drink orders. The player works out the total for each order fro
 - **Answer:** the player types it, on a number pad.
 - **Wrong answer:** game over.
 - **Rounds:** 5 rounds make a game.
-- **Open:** how the game is scored across rounds (the notes say the shortest hold wins), and whether add and subtract are mixed or alternate.
+- **Score:** the total hold time across the rounds. Lower wins.
+- **Operations:** the rounds alternate between add, subtract, multiply and divide.
+- **Open:** what the score is when a wrong answer ends the game early, and how long the numbers are for multiply and divide (6 digits times 6 digits is too hard to do in your head).
 
 ## 3. Anal Friends (bill splitting)
 
