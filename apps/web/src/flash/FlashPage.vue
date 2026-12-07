@@ -30,11 +30,17 @@ const holdMs = ref(earlier?.holdMs ?? 0)
 const posted = ref(earlier?.posted ?? false)
 
 const game = ref<FlashGame | null>(null)
+const practicing = ref(false)
 const live = reactive({ now: 0 })
 const answer = ref('')
 const reaction = ref<'idle' | 'peek' | 'right' | 'wrong'>('idle')
 const rightLines = ['Purrfect. I’ll allow it.', 'That was pawsitively quick. Irritating.', 'Purrhaps you’ve done this before.']
 const flashLine = computed(() => {
+  if (practicing.value) {
+    if (reaction.value === 'right') return 'Purrfect. I’ll allow it.'
+    if (reaction.value === 'wrong') return 'A whisker off. Have another go.'
+    return 'A rehearsal, darling. Even I have those.'
+  }
   if (stage.value === 'intro') return 'Take your time, darling. I’m counting.'
   if (posted.value) return 'Purrfect. I suppose we’ll have to put that up.'
   if (stage.value === 'done') return allCorrect.value ? 'Five out of five. Purrfectly respectable.' : 'A whisker off. The window opens again tomorrow.'
@@ -53,7 +59,7 @@ const signedIn = ref<boolean | null>(null)
 const authError = ref('')
 
 async function checkSignIn() {
-  if (stage.value !== 'done' || !allCorrect.value || posted.value) return
+  if (practicing.value || stage.value !== 'done' || !allCorrect.value || posted.value) return
   authError.value = ''
   try {
     signedIn.value = (await getAuth()).getUser() !== null
@@ -62,7 +68,10 @@ async function checkSignIn() {
     authError.value = "Sign-in isn't loading right now. Try again."
   }
 }
-onMounted(checkSignIn)
+onMounted(() => {
+  if (new URLSearchParams(window.location.search).has('practice')) startPractice()
+  else void checkSignIn()
+})
 
 async function signIn() {
   authError.value = ''
@@ -83,6 +92,7 @@ onBeforeUnmount(stopTick)
 const RESET_TAPS = 5
 let taps: number[] = []
 function tapCheetah() {
+  if (practicing.value) return
   const now = Date.now()
   taps = [...taps.filter((t) => now - t < 2000), now]
   if (taps.length >= RESET_TAPS) {
@@ -108,11 +118,43 @@ function hardReset() {
   stage.value = 'intro'
 }
 
-function start() {
-  saveAttempt(date, { status: 'started' })
-  game.value = reactive(new FlashGame(buildFlashGame(date))) as FlashGame
+function startPractice() {
+  const a = 12 + Math.floor(Math.random() * 18)
+  const b = 3 + Math.floor(Math.random() * 15)
+  practicing.value = true
+  prepareGame(new FlashGame([{ a, b, op: 'add', answer: a + b }]))
+}
+
+function clearPracticeLink() {
+  const url = new URL(window.location.href)
+  if (url.searchParams.has('practice')) {
+    url.searchParams.delete('practice')
+    window.history.replaceState(window.history.state, '', url)
+  }
+}
+
+function leavePractice() {
+  clearPracticeLink()
+  stopTick()
+  game.value = null
+  practicing.value = false
+  reaction.value = 'idle'
+  void checkSignIn()
+}
+
+function prepareGame(nextGame: FlashGame) {
+  stopTick()
+  game.value = reactive(nextGame) as FlashGame
+  reaction.value = 'idle'
   answer.value = ''
   message.value = ''
+}
+
+function start() {
+  clearPracticeLink()
+  saveAttempt(date, { status: 'started' })
+  practicing.value = false
+  prepareGame(new FlashGame(buildFlashGame(date)))
   stage.value = 'playing'
 }
 
@@ -127,7 +169,7 @@ function press(event: Event) {
   g.pressStart(performance.now())
   reaction.value = 'peek'
   live.now = performance.now()
-  if (!tick) tick = window.setInterval(() => (live.now = performance.now()), 50)
+  if (!practicing.value && !tick) tick = window.setInterval(() => (live.now = performance.now()), 50)
   message.value = ''
 }
 
@@ -148,6 +190,7 @@ function submit() {
   }
   answer.value = ''
   reaction.value = result === 'wrong' ? 'wrong' : 'right'
+  if (practicing.value) return
   message.value = result === 'wrong' && g.status !== 'done' ? "Not quite. On to the next one, but today's leaderboard is gone." : ''
   if (g.status === 'done') {
     stopTick()
@@ -187,18 +230,25 @@ async function post() {
       <span class="cheetah" aria-hidden="true" @click="tapCheetah">🐆</span>
     </header>
 
-    <template v-if="stage === 'intro'">
+    <template v-if="!practicing && stage === 'intro'">
       <p class="muted">Today's game, {{ dateLabel }} (London). Everyone gets the same numbers.</p>
       <div class="card">
         <p>Hold to peek at two numbers. Release to hide them, then enter your answer.</p>
         <p>Your time is how long you hold plus how long you take to answer, and every extra look adds to it. {{ ROUNDS }} rounds, lowest total wins. You play all {{ ROUNDS }} whatever happens, but only {{ ROUNDS }} out of {{ ROUNDS }} goes on the leaderboard.</p>
         <p class="muted">You get one go a day.</p>
       </div>
-      <button @click="start">Start</button>
+      <div class="game-actions">
+        <button class="secondary" @click="startPractice">Try a practice round</button>
+        <button @click="start">Start daily game</button>
+      </div>
     </template>
 
-    <template v-else-if="stage === 'playing' && round && game">
-      <p class="muted">Round {{ game.round + 1 }} of {{ ROUNDS }} · time {{ formatTime(elapsed) }}</p>
+    <template v-else-if="(practicing || stage === 'playing') && round && game">
+      <template v-if="practicing">
+        <h2>Practice round</h2>
+        <p class="muted">Hold to see the numbers. Let go, then enter your answer. This won't use your daily attempt.</p>
+      </template>
+      <p v-else class="muted">Round {{ game.round + 1 }} of {{ ROUNDS }} · time {{ formatTime(elapsed) }}</p>
       <div class="sum" :class="{ revealed: looking }" aria-live="off">
         <span class="number-card">{{ looking ? round.a : '' }}</span>
         <span class="operator" :key="game.round">{{ SYMBOLS[round.op] }}</span>
@@ -224,6 +274,20 @@ async function post() {
         <button type="submit" :disabled="answer.trim() === ''">Answer</button>
       </form>
       <p v-if="message" class="error" role="status">{{ message }}</p>
+      <button v-if="practicing" class="secondary leave-practice" @click="leavePractice">Leave practice</button>
+    </template>
+
+    <template v-else-if="practicing && game">
+      <div class="card" role="status">
+        <h2>{{ game.allCorrect ? 'That’s right' : 'A whisker off' }}</h2>
+        <p>{{ game.rounds[0]?.a }} + {{ game.rounds[0]?.b }} = {{ game.rounds[0]?.answer }}</p>
+        <p class="muted">{{ stage === 'intro' ? 'Your daily attempt is still available.' : 'Practice does not count towards today’s score.' }}</p>
+      </div>
+      <div class="game-actions">
+        <button class="secondary" @click="startPractice">Practise again</button>
+        <button v-if="stage === 'intro'" @click="start">Start daily game</button>
+        <button v-else @click="leavePractice">Back to today’s game</button>
+      </div>
     </template>
 
     <template v-else-if="stage === 'left'">
@@ -266,12 +330,12 @@ async function post() {
       <Leaderboard ref="board" :date="date" />
     </template>
 
-    <figure v-if="stage !== 'left'" class="flash" :class="[reaction, {
-      'at-play': stage === 'playing',
-      'with-fixture': stage !== 'playing',
+    <figure v-if="stage !== 'left' || practicing" class="flash" :class="[reaction, {
+      'at-play': stage === 'playing' || practicing,
+      'with-fixture': stage !== 'playing' && !practicing,
     }]">
       <figcaption v-if="flashLine && !looking">{{ flashLine }}</figcaption>
-      <FlashVoice v-if="stage !== 'playing'" />
+      <FlashVoice v-if="stage !== 'playing' && !practicing" />
       <div class="flash-portrait">
         <img :src="flashPortrait" alt="Flash the cheetah" width="600" height="750" />
       </div>
