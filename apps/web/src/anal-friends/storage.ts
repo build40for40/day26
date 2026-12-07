@@ -2,25 +2,27 @@ import { previousDate } from '@day26/shared'
 
 /** Today's game on this device. localStorage can throw or be empty, so every call is guarded. */
 export interface DayState {
-  startedAt: number
+  /** Set when the player presses Start, which is when the clock starts. */
+  startedAt?: number
   finishedAt?: number
-  /** One amount per group, per guess, in minor units. */
-  guesses: number[][]
+  /** What the player typed for each friend, by seat. */
   draft: string[]
-  done: boolean
-  won: boolean
+  /** The one guess, in minor units, by seat. */
+  guess?: number[]
+  right?: number
 }
 
 export interface Stats {
   played: number
-  wins: number
+  perfect: number
   streak: number
   best: number
-  lastWin?: string
+  lastPlayed?: string
 }
 
-const dayKey = (date: string) => `day26:anal-friends:${date}`
-const statsKey = 'day26:anal-friends:stats'
+// v2: one box per friend and one shot. Games saved by the first version are ignored.
+const dayKey = (date: string) => `day26:anal-friends:v2:${date}`
+const statsKey = 'day26:anal-friends:v2:stats'
 
 function read<T>(key: string): T | null {
   try {
@@ -43,24 +45,23 @@ export const loadDay = (date: string) => read<DayState>(dayKey(date))
 export const saveDay = (date: string, state: DayState) => write(dayKey(date), state)
 
 export function loadStats(): Stats {
-  return read<Stats>(statsKey) ?? { played: 0, wins: 0, streak: 0, best: 0 }
+  return read<Stats>(statsKey) ?? { played: 0, perfect: 0, streak: 0, best: 0 }
 }
 
-/** Records a finished game. A win the day after a win carries the streak on. */
-export function recordResult(date: string, won: boolean): Stats {
+/** Records a finished game. Playing the day after you last played carries the streak on. */
+export function recordResult(date: string, perfect: boolean): Stats {
   const s = loadStats()
+  if (s.lastPlayed === date) return s
   s.played++
-  if (won) {
-    s.wins++
-    s.streak = s.lastWin === previousDate(date) ? s.streak + 1 : 1
-    s.best = Math.max(s.best, s.streak)
-    s.lastWin = date
-  } else s.streak = 0
+  if (perfect) s.perfect++
+  s.streak = s.lastPlayed === previousDate(date) ? s.streak + 1 : 1
+  s.best = Math.max(s.best, s.streak)
+  s.lastPlayed = date
   write(statsKey, s)
   return s
 }
 
-/** The streak as it stands today: it lapses if yesterday wasn't a win. */
+/** The streak as it stands today: it lapses if you didn't play yesterday or today. */
 export function currentStreak(s: Stats, date: string): number {
-  return s.lastWin === date || s.lastWin === previousDate(date) ? s.streak : 0
+  return s.lastPlayed === date || s.lastPlayed === previousDate(date) ? s.streak : 0
 }

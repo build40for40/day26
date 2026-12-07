@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { generateDinner, lineTotal, parseMoney, reactions, shareText, solve, CITIES, MAX_GUESSES } from './analFriends'
+import { generateDinner, lineTotal, marks, parseMoney, shareText, solve, CITIES } from './analFriends'
 
 const dates = Array.from({ length: 400 }, (_, i) => new Date(Date.UTC(2026, 11, 7 + i)).toISOString().slice(0, 10))
 
@@ -13,41 +13,38 @@ describe('generateDinner', () => {
     expect(a.items).toEqual(b.items)
   })
 
-  it('keeps to the table limits', () => {
+  it('keeps the table small', () => {
     for (const d of dinners) {
       expect(d.friends.length).toBeGreaterThanOrEqual(4)
-      expect(d.friends.length).toBeLessThanOrEqual(8)
-      expect(d.friends.filter((f) => f.badge !== 'easy').length).toBeLessThanOrEqual(3)
+      expect(d.friends.length).toBeLessThanOrEqual(6)
+      expect(d.friends.filter((f) => f.badge !== 'easy').length).toBeLessThanOrEqual(2)
       expect(d.friends.some((f) => f.badge === 'easy')).toBe(true)
     }
   })
 
-  it('comes out to exact money that adds up to the bill', () => {
+  it('keeps the receipt short: one main and at most one drink each, one dish for the table', () => {
+    for (const d of dinners) {
+      d.friends.forEach((_, i) => {
+        const mine = d.items.filter((it) => it.owner === i)
+        expect(mine.filter((it) => it.kind === 'food')).toHaveLength(1)
+        expect(mine.filter((it) => it.kind === 'drink').length).toBeLessThanOrEqual(1)
+      })
+      expect(d.items.filter((it) => it.owner === null && it.kind === 'food')).toHaveLength(1)
+    }
+  })
+
+  it('comes out to exact money that adds up to the bill, with nothing added on', () => {
     for (const d of dinners) {
       const s = d.solution
       for (const a of s.amounts) expect(Number.isInteger(a) && a >= 0).toBe(true)
       expect(s.amounts.reduce((x, y) => x + y, 0)).toBe(s.total)
-      expect(s.itemsSubtotal + s.extras.reduce((x, [, a]) => x + a, 0)).toBe(s.total)
-      expect(s.itemsSubtotal).toBe(d.items.reduce((x, it) => x + lineTotal(it), 0))
-    }
-  })
-
-  it('groups friends into 2 to 4 boxes of one rule each', () => {
-    for (const d of dinners) {
-      const { groups, amounts, zeroes } = d.solution
-      expect(groups.length).toBeGreaterThanOrEqual(2)
-      expect(groups.length).toBeLessThanOrEqual(4)
-      for (const g of groups) for (const i of g.members) expect(amounts[i]).toBe(g.amount)
-      expect(new Set(groups.map((g) => g.amount)).size).toBe(groups.length)
-      const covered = groups.flatMap((g) => g.members).length + zeroes.length
-      expect(covered).toBe(d.friends.length)
+      expect(s.total).toBe(d.items.reduce((x, it) => x + lineTotal(it), 0))
     }
   })
 
   it('solves the same way twice', () => {
     for (const d of dinners.slice(0, 50)) {
-      const again = solve({ city: d.city, setup: d.setup, friends: d.friends, items: d.items })
-      expect(again?.amounts).toEqual(d.solution.amounts)
+      expect(solve({ city: d.city, friends: d.friends, items: d.items })?.amounts).toEqual(d.solution.amounts)
     }
   })
 
@@ -57,8 +54,7 @@ describe('generateDinner', () => {
 
   it('keeps wine guy days free of wine by the glass, and teetotallers off the drinks', () => {
     for (const d of dinners) {
-      const wineGuy = d.friends.some((f) => f.badge === 'wine')
-      if (wineGuy) expect(d.items.filter((it) => it.wine).every((it) => it.owner === null)).toBe(true)
+      if (d.friends.some((f) => f.badge === 'wine')) expect(d.items.filter((it) => it.wine).every((it) => it.owner === null)).toBe(true)
       else expect(d.items.some((it) => it.wine && it.owner === null)).toBe(false)
       d.friends.forEach((f, i) => {
         if (f.badge === 'teetotal') expect(d.items.filter((it) => it.owner === i && it.kind === 'drink' && it.price > 0)).toEqual([])
@@ -67,32 +63,30 @@ describe('generateDinner', () => {
   })
 
   it('writes working that ends on the bill total', () => {
-    for (const d of dinners.slice(0, 30)) {
+    for (const d of dinners.slice(0, 60)) {
       expect(d.solution.steps.at(-1)?.result).toContain('✓')
       expect(d.solution.steps.flatMap((s) => s.lines).join(' ')).not.toMatch(/NaN|undefined/)
     }
   })
 })
 
-describe('guessing', () => {
+describe('one shot', () => {
   const d = generateDinner('2026-12-07')
-  const right = d.solution.groups.map((g) => g.amount)
+  const right = d.solution.amounts
 
-  it('makes everyone happy with the right answer', () => {
-    expect(reactions(d, right).every((r) => r === 0)).toBe(true)
+  it('marks every friend right with the right answer', () => {
+    expect(marks(d, right).every(Boolean)).toBe(true)
   })
 
-  it('shows mad for overcharged and sad for undercharged', () => {
-    const over = right.map((a, i) => (i === 0 ? a + 1 : a))
-    const under = right.map((a, i) => (i === 0 ? a - 1 : a))
-    const first = d.solution.groups[0]!.members[0]!
-    expect(reactions(d, over)[first]).toBe(1)
-    expect(reactions(d, under)[first]).toBe(-1)
+  it('marks a friend wrong when their amount is off by a penny', () => {
+    expect(marks(d, right.map((a, i) => (i === 0 ? a + 1 : a)))).toEqual(right.map((_, i) => i !== 0))
   })
 
-  it('shares a spoiler-free line per guess', () => {
-    const text = shareText(d, [right], true, 252)
-    expect(text.split('\n')[0]).toBe(`Anal Friends #1 ${d.city.flag} ${d.city.name} · 1/${MAX_GUESSES} · 4:12`)
+  it('shares the score and a face per friend, without the amounts', () => {
+    const text = shareText(d, right.map((a, i) => (i === 0 ? a + 1 : a)), 252)
+    const [head, faces] = text.split('\n')
+    expect(head).toBe(`Anal Friends #1 ${d.city.flag} ${d.city.name} · ${right.length - 1}/${right.length} · 4:12`)
+    expect(faces).toBe(['😢', ...right.slice(1).map(() => '😊')].join(''))
     expect(text).not.toMatch(/\d+\.\d\d/)
   })
 })

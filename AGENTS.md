@@ -85,8 +85,10 @@ Playing and reading the leaderboard need no account. Posting a score does, the s
 
 ## Anal Friends decisions that came out of building it
 
-- One dinner a day in one city (New York, London or Rome), 4 to 8 friends, at most 3 with a rule other than 🤷 easy-going. Cities and personalities are data in `packages/shared/src/analFriends.ts`.
+- One dinner a day in one city (New York, London or Rome), 4 to 6 friends, at most 2 with a rule other than 🤷 easy-going. One main each, maybe one drink, and one dish for the table. Cities and personalities are data in `packages/shared/src/analFriends.ts`.
+- Prices are final in every city: no tax, tip, service or cover charge. The first version had them and Lawrence found it too hard even with a calculator.
 - Rule-based friends pay first, then the 🤷 easy-going lot split whatever's left evenly. The 🍷 wine guy and a 💸 "I've got Jo" friend join that split. Food for the table is ÷ everyone at the table, birthday included.
-- City extras go on each person's bit at the same rate (New York tax and tip, London 12.5% service), and Rome's coperto counts as each person's own food. Every rule-based bit is a whole number of $8 (New York) or 8p (London), so the shortcuts on the "how bills work" card always come out exact.
-- The generator rerolls orders until every share is exact money, adds up to the bill, and makes 2 to 4 answer boxes of one rule each. Tests check it across 400 days.
-- One go a day per device, with the guesses, timer and streak in localStorage. No leaderboard yet. In dev, `?date=YYYY-MM-DD` plays another day.
+- A rules screen comes first with every friend's rule written out. The clock starts when the player presses Start.
+- Every friend has their own box, and the player gets one go. The score is how many friends they got right, shown as happy or sad avatars, then the working line by line.
+- The generator rerolls orders until every share is exact money that adds up to the bill. Tests check it across 400 days.
+- One go a day per device, with the guess, timer and a streak of days played in localStorage. No leaderboard yet. In dev, `?date=YYYY-MM-DD` plays another day.
