@@ -1,6 +1,10 @@
 /** What this device remembers about the daily game. localStorage can throw, so every call is guarded. */
 export interface Attempt {
+  /** 'over' is a go from before wrong answers carried on. It's read as a finished game with no score. */
   status: 'started' | 'over' | 'done'
+  correct?: number
+  answers?: number[]
+  totalMs?: number
   holdMs?: number
   posted?: boolean
 }
@@ -16,23 +20,19 @@ export function loadAttempt(date: string): Attempt | null {
   }
 }
 
+export function clearAttempt(date: string): void {
+  try {
+    localStorage.removeItem(key(date))
+  } catch {
+    // Nothing to do.
+  }
+}
+
 export function saveAttempt(date: string, attempt: Attempt): void {
   try {
     localStorage.setItem(key(date), JSON.stringify(attempt))
   } catch {
     // Private windows and blocked storage just forget.
-  }
-}
-
-export function playerId(): string {
-  try {
-    const saved = localStorage.getItem('day26:player')
-    if (saved) return saved
-    const fresh = crypto.randomUUID()
-    localStorage.setItem('day26:player', fresh)
-    return fresh
-  } catch {
-    return crypto.randomUUID()
   }
 }
 

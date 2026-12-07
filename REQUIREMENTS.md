@@ -13,15 +13,15 @@ Day 26, Rusty mental maths. A web app on phones, with three MVP games. Answers m
 ## Shared
 
 - **Who:** the average person who used to be decent at mental maths. Addition, subtraction, multiplication and division. No square roots, no financial maths.
-- **Where:** a phone browser, used in dead time. Works at 390px wide with no horizontal scroll. Nothing to install and no accounts.
+- **Where:** a phone browser, used in dead time. Works at 390px wide with no horizontal scroll. Nothing to install, and no account needed to play.
 - **Time:** every time shown is Europe/London, with the viewer's local time beside it where it matters.
 - **Home:** one screen that lists the three games and opens each.
 - **Fresh daily:** each game has a new daily game, the same for everyone like Wordle. It's picked from the date (Europe/London), so every player gets the same numbers with no server needed to hand them out.
-- **Scores:** a shared daily leaderboard. The player enters a name, with no account, and their score is posted. This needs Worker code and the app's own store (never the site's `40for40` D1).
-- **Made up scores:** the hold time is measured in the browser, so the Worker rejects times under a plausible minimum. This won't stop a determined cheater, and that's accepted for a community game.
-- **Repeat players:** only a player's first game of the day counts.
-- **One go a day:** because the numbers are the same all day, replaying would let a player memorise them. Each device gets one go, and a wrong answer leaves no score.
-- **Out of scope:** accounts, built-in chat, investment or donations, translations, and the DIY "will it fit?" game (the stretch goal).
+- **Scores:** a shared daily leaderboard. Anyone can play and read it. To post a score the player signs in (WorkOS AuthKit, the shared 40 for 40 application) on the results screen, then picks a display name. Never store the email. This needs Worker code and the app's own store (never the site's `40for40` D1).
+- **Made up scores:** the hold time is measured in the browser, so the Worker rejects totals under 0.8 seconds a round. This won't stop a determined cheater, and that's accepted for a community game.
+- **Repeat players:** only a player's first score of the day counts, per signed-in account.
+- **One go a day:** because the numbers are the same all day, replaying would let a player memorise them. Each device gets one go, and a go with a wrong answer can't be posted.
+- **Out of scope:** accounts for anything but posting a score, built-in chat, investment or donations, translations, and the DIY "will it fit?" game (the stretch goal).
 
 ## 1. Pub game
 
@@ -32,18 +32,21 @@ Overcooked-style drink orders. The player works out the total for each order fro
 - **Open:** the drinks and prices, how orders get harder, how a round is scored, whether it's timed, and how the player enters an answer.
 - Graphics take the longest here, so keep them simple for the MVP.
 
-## 2. Flash card game (Flash)
+## 2. Cheetah Maths (the flash card game)
+
+The game is themed around **Flash**, a cheetah, because cheetahs are fast and you only get a flash of the numbers. The game is called Cheetah Maths, the character is Flash, and the code folder and URL stay `flash`. **Open:** the cheetah's artwork and how it reacts to a right or wrong answer.
 
 - Two very long numbers to add or subtract. They're visible only while the player holds a button.
-- The shortest hold time wins. The player can take as long as they like to do the sum once they let go.
-- The player can press the button again to see the numbers again, and every extra look adds to their hold time.
+- The lowest total time wins. A round's time is the time held plus the time not holding between the first look and submitting the answer (waiting between looks and working the sum out).
+- The player can press the button again to see the numbers again. Every extra look costs twice: the time held, and the time passing while they do it.
+- Answer time is capped at 60 seconds a round, so a phone call or a locked screen can't wreck a run. Over the cap, the round counts as the cap. Time between rounds doesn't count.
 - **Digits:** the numbers start at 3 digits and gain a digit after each right answer, up to 6.
 - **Answer:** the player types it, on a number pad.
-- **Wrong answer:** game over.
+- **Wrong answer:** the game carries on and the player finishes all 5 rounds, but only 5 out of 5 can go on the leaderboard. The results screen shows how many were right and the time.
 - **Rounds:** 5 rounds make a game.
-- **Score:** the total hold time across the rounds. Lower wins.
+- **Score:** the total time across the rounds (held plus answering). Lower wins. The result screen shows the split.
 - **Operations:** the rounds alternate between add, subtract, multiply and divide.
-- **Early game over:** the game ends with no score, so failing early can't post a short time.
+- **Checked by the Worker:** the page sends the five answers with the score. The Worker rebuilds the day's game and refuses anything that isn't 5 out of 5.
 - **Multiply and divide:** use shorter numbers than add and subtract, for example 3 digits by 1 or 2 digits. Add and subtract keep growing from 3 to 6 digits.
 
 ## 3. Anal Friends (bill splitting)

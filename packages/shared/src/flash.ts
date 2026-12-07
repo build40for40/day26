@@ -15,6 +15,8 @@ export const ROUNDS = ROUND_OPS.length
 /** Add and subtract start at 3 digits and gain one with each round, up to 6. */
 export const MIN_DIGITS = 3
 export const MAX_DIGITS = 6
+/** The most answering time one round can add, so a phone call or a locked screen can't wreck a run. */
+export const ANSWER_CAP_MS = 60_000
 
 export const SYMBOLS: Record<Operation, string> = { add: '+', subtract: '−', multiply: '×', divide: '÷' }
 

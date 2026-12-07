@@ -5,7 +5,7 @@ const base = import.meta.env.BASE_URL
 const today = londonDateLabel(londonDate())
 const games = [
   { href: `${base}pub/`, name: 'Pub game', blurb: 'Add up the drink orders before the queue fills.' },
-  { href: `${base}flash/`, name: 'Flash', blurb: 'Hold to see two numbers. The quickest looker wins.' },
+  { href: `${base}flash/`, name: 'Cheetah Maths', blurb: 'Flash the cheetah shows you two numbers for a blink. Be quick.' },
   { href: `${base}anal-friends/`, name: 'Anal Friends', blurb: 'Split the bill so every friend is happy.' },
 ]
 </script>
