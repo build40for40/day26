@@ -8,7 +8,11 @@ const error = ref('')
 const Widget = () => h('elevenlabs-convai', { 'agent-id': agentId })
 
 async function talk() {
-  if (loading.value || open.value) return
+  if (loading.value) return
+  if (open.value) {
+    open.value = false
+    return
+  }
   loading.value = true
   error.value = ''
   try {
@@ -36,14 +40,73 @@ async function talk() {
 
 <template>
   <div class="voice">
-    <button v-if="!open" type="button" class="secondary" :disabled="loading" @click="talk">
-      {{ loading ? 'Calling Flash…' : 'Talk to Flash' }}
+    <button
+      type="button"
+      class="voice-chip"
+      :aria-expanded="open"
+      :aria-label="open ? 'Close Flash chat' : 'Talk to Flash'"
+      :aria-busy="loading"
+      :disabled="loading"
+      @click="talk"
+    >
+      <span aria-hidden="true">{{ loading ? 'Calling…' : open ? 'Close' : 'Talk to Flash' }}</span>
     </button>
-    <p v-if="error" role="status">{{ error }}</p>
+    <p v-if="error" class="voice-error" role="status">{{ error }}</p>
     <Widget v-if="open" />
   </div>
 </template>
 
 <style scoped>
-.voice { margin-top: .75rem; }
+.voice-chip {
+  position: absolute;
+  z-index: 1;
+  left: 26%;
+  bottom: 15%;
+  translate: -50% 50%;
+  rotate: -14deg;
+  display: grid;
+  place-items: center;
+  width: clamp(3.65rem, 14vw, 4.75rem);
+  aspect-ratio: 1;
+  padding: .45rem;
+  border: 2px solid #f1d6a2;
+  border-radius: 50%;
+  background: repeating-conic-gradient(#dbc192 0deg 12deg, #761e33 12deg 45deg);
+  box-shadow: 0 4px 0 #481023, 1px 9px 12px #05070dbb;
+  color: #fff2d6;
+  line-height: 1;
+  transition: rotate .2s ease-out, scale .2s ease-out;
+}
+
+.voice-chip span {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  padding: .2rem;
+  border: 1px dashed #d0ad75;
+  border-radius: 50%;
+  background: radial-gradient(#85283e, #531324);
+  font-size: clamp(.63rem, 2.3vw, .79rem);
+}
+
+.voice-chip:not(:disabled):hover,
+.voice-chip:focus-visible {
+  rotate: -3deg;
+  scale: 1.07;
+}
+
+.voice-chip:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 4px;
+}
+
+.voice-error {
+  color: var(--bad);
+  font-size: .875rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .voice-chip { transition: none; }
+}
 </style>
