@@ -1,97 +1,126 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import {
-  BADGES,
   formatMoney,
-  generateDinner,
+  generateGame,
   londonDate,
   londonDateLabel,
-  marks,
   parseMoney,
-  ruleFor,
   shareText,
+  ROUND_SECONDS,
+  ROUNDS_PER_GAME,
+  VENUES,
 } from '@day26/shared'
+import BillReceipt from './BillReceipt.vue'
 import PixelFriend from './PixelFriend.vue'
-import Receipt from './Receipt.vue'
 import type { Mood } from './sprite'
 import { currentStreak, loadDay, loadStats, recordResult, saveDay, type DayState } from './storage'
 
-// In dev, ?date=2027-01-15 plays another day's dinner.
+// In dev, ?date=2027-01-15 plays another day's game.
 const devDate = import.meta.env.DEV ? new URLSearchParams(location.search).get('date') : null
 const date = devDate && /^\d{4}-\d{2}-\d{2}$/.test(devDate) ? devDate : londonDate()
-const dinner = generateDinner(date)
-const { city, friends, solution } = dinner
-const money = (x: number) => formatMoney(x, city.money)
+const game = generateGame(date)
+const money = (x: number) => formatMoney(x)
 const home = import.meta.env.BASE_URL
 
-const saved = loadDay(date)
-const state = reactive<DayState>(saved && saved.draft?.length === friends.length ? saved : { draft: friends.map(() => '') })
-watch(() => state.draft, () => saveDay(date, state), { deep: true })
+const state = reactive<DayState>(loadDay(date) ?? { results: [], reviewing: false })
+const save = () => saveDay(date, state)
 const stats = ref(loadStats())
 const streak = computed(() => currentStreak(stats.value, date))
 
-const screen = computed(() => (state.guess ? 'done' : state.startedAt ? 'play' : 'rules'))
+const phase = computed(() => {
+  if (state.reviewing) return 'review'
+  if (state.results.length >= ROUNDS_PER_GAME) return 'done'
+  return state.roundStartedAt ? 'play' : 'intro'
+})
+const index = computed(() => Math.min(state.reviewing ? state.results.length - 1 : state.results.length, ROUNDS_PER_GAME - 1))
+const round = computed(() => game.rounds[index.value]!)
+const venue = computed(() => VENUES[round.value.venue])
+const isRight = (i: number) => state.results[i]?.answer === game.rounds[i]?.answer
+const score = computed(() => state.results.filter((_, i) => isRight(i)).length)
 
+// The 30 second clock.
 const now = ref(Date.now())
 let tick: number | undefined
-onMounted(() => (tick = window.setInterval(() => (now.value = Date.now()), 1000)))
+onMounted(() => (tick = window.setInterval(() => (now.value = Date.now()), 200)))
 onBeforeUnmount(() => window.clearInterval(tick))
-const seconds = computed(() =>
-  state.startedAt ? Math.max(0, Math.floor(((state.finishedAt ?? now.value) - state.startedAt) / 1000)) : 0,
+const elapsed = computed(() => (state.roundStartedAt ? (now.value - state.roundStartedAt) / 1000 : 0))
+const left = computed(() => Math.max(0, ROUND_SECONDS - elapsed.value))
+// Immediate, so coming back to a bill whose time already ran out counts it as timed out.
+watch(
+  left,
+  (l) => {
+    if (phase.value === 'play' && l <= 0) finish(null)
+  },
+  { immediate: true },
 )
-const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
-const londonTime = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
-const untilNext = computed(() => {
-  const [h = 0, m = 0, s = 0] = londonTime.format(now.value).split(':').map(Number)
-  const left = 86400 - (h * 3600 + m * 60 + s)
-  return `${Math.floor(left / 3600)}:${String(Math.floor((left % 3600) / 60)).padStart(2, '0')}:${String(left % 60).padStart(2, '0')}`
-})
 
-const badgeOf = (i: number) => {
-  const f = friends[i]!
-  return f.coveredBy !== undefined ? { emoji: '🤷', name: 'Easy-going, covered' } : BADGES[f.badge]
+const draft = ref('')
+const error = ref('')
+const input = ref<HTMLInputElement | null>(null)
+
+function startRound() {
+  state.reviewing = false
+  state.roundStartedAt = Date.now()
+  now.value = Date.now()
+  draft.value = ''
+  error.value = ''
+  save()
+  window.scrollTo({ top: 0 })
+  nextTick(() => input.value?.focus())
 }
 
-function start() {
-  state.startedAt = Date.now()
-  saveDay(date, state)
+function finish(answer: number | null) {
+  if (phase.value !== 'play') return
+  state.results.push({ answer, seconds: Math.min(ROUND_SECONDS, Math.round(elapsed.value * 10) / 10) })
+  state.roundStartedAt = undefined
+  state.reviewing = true
+  if (state.results.length === ROUNDS_PER_GAME) stats.value = recordResult(date, score.value === ROUNDS_PER_GAME)
+  save()
+  input.value?.blur()
   window.scrollTo({ top: 0 })
 }
 
-// Playing.
-const parsed = computed(() => state.draft.map((t) => parseMoney(t, city.money)))
-const stillToPay = computed(() => solution.total - parsed.value.reduce<number>((acc, a) => acc + (a ?? 0), 0))
-const error = ref('')
-
 function submit() {
-  if (parsed.value.some((a) => a === null)) {
-    error.value = 'Every friend needs an amount, even if it’s 0.'
+  const a = parseMoney(draft.value)
+  if (a === null) {
+    error.value = 'Type an amount, like 12.50'
     return
   }
-  error.value = ''
-  const guess = parsed.value as number[]
-  state.guess = guess
-  state.right = marks(dinner, guess).filter(Boolean).length
-  state.finishedAt = Date.now()
-  saveDay(date, state)
-  stats.value = recordResult(date, state.right === friends.length)
-  nextTick(() => window.scrollTo({ top: 0 }))
+  finish(a)
+}
+
+function next() {
+  if (state.results.length >= ROUNDS_PER_GAME) {
+    state.reviewing = false
+    save()
+    window.scrollTo({ top: 0 })
+  } else startRound()
+}
+
+// Moods: everyone waits during a bill, then cheers or sulks.
+const moodOf = (): Mood => (phase.value === 'review' ? (isRight(index.value) ? 'happy' : 'sad') : 'neutral')
+const last = computed(() => state.results[index.value])
+const reviewTitle = computed(() => {
+  if (!last.value) return ''
+  if (isRight(index.value)) return pick(['Spot on!', 'Nailed it.', 'Bill settled!', 'Human calculator.'])
+  return last.value.answer === null ? 'Time’s up!' : 'Not quite.'
+})
+function pick(a: string[]) {
+  return a[(index.value + game.number) % a.length]!
 }
 
 // The end.
-const results = computed(() => (state.guess ? marks(dinner, state.guess) : null))
-const moodOf = (i: number): Mood => {
-  const r = results.value?.[i]
-  return r === undefined ? 'neutral' : r ? 'happy' : 'sad'
-}
+const share = computed(() => shareText(game, state.results))
+const totalSeconds = computed(() => Math.round(state.results.reduce((a, r) => a + r.seconds, 0)))
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 const verdict = computed(() => {
-  const right = state.right ?? 0
-  if (right === friends.length) return 'Everyone’s happy. You absolute accountant.'
-  if (right === 0) return 'Nobody’s happy. The group chat is going to be awkward.'
-  if (right >= friends.length - 1) return 'So close. One friend is quietly fuming.'
-  return 'Some happy faces, some sulking. Have a look at the working.'
+  const s = score.value
+  if (s === 5) return 'Five for five. Your friends want you to do every bill forever now.'
+  if (s === 4) return 'Four out of five. One friend is sending you a passive aggressive bank transfer.'
+  if (s >= 2) return 'Some happy friends, some sulking ones. The maths muscle is waking up.'
+  return 'Rough night. Your friends are paying by card from now on.'
 })
-const share = computed(() => (state.guess ? shareText(dinner, state.guess, seconds.value) : ''))
 const copied = ref('')
 async function copy() {
   try {
@@ -102,136 +131,130 @@ async function copy() {
     copied.value = 'Selected. Copy it from there.'
   }
 }
+const londonTime = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
+const untilNext = computed(() => {
+  const [h = 0, m = 0, s = 0] = londonTime.format(now.value).split(':').map(Number)
+  const secs = 86400 - (h * 3600 + m * 60 + s)
+  return `${Math.floor(secs / 3600)}:${String(Math.floor((secs % 3600) / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`
+})
 </script>
 
 <template>
   <div class="af">
     <header class="top">
-      <a class="back" :href="home">← Rusty mental maths</a>
-      <h1>Anal<br />Friends</h1>
-      <p class="sub">#{{ dinner.number }} · {{ londonDateLabel(date) }} · {{ city.flag }} {{ city.name }}</p>
-      <div v-if="screen !== 'rules'" class="chips">
-        <span>⏱ {{ clock(seconds) }}</span>
-        <span v-if="screen === 'done'">{{ state.right }}/{{ friends.length }} happy</span>
-        <span v-if="streak">🔥 {{ streak }} day streak</span>
+      <div class="bar">
+        <a class="back" :href="home">← Rusty mental maths</a>
+        <span v-if="streak" class="streak">🔥 {{ streak }}</span>
       </div>
+      <h1 v-if="phase === 'intro' || phase === 'done'">Anal<br />Friends</h1>
+      <p class="sub">#{{ game.number }} · {{ londonDateLabel(date) }} · London</p>
+      <ol class="pips" aria-label="Progress">
+        <li
+          v-for="(r, i) in game.rounds"
+          :key="i"
+          :class="{ now: i === state.results.length && phase === 'play', right: i < state.results.length && isRight(i), wrong: i < state.results.length && !isRight(i) }"
+        >
+          <span>{{ VENUES[r.venue].emoji }}</span>
+        </li>
+      </ol>
     </header>
 
-    <!-- Screen 1: meet the friends and their rules. The clock hasn't started. -->
-    <template v-if="screen === 'rules'">
-      <section class="table" aria-label="The table">
-        <div v-for="(f, i) in friends" :key="i" class="seat">
-          <span class="sit">
-            <PixelFriend class="sprite" :look="f.look" mood="happy" :party="f.badge === 'birthday'" />
-            <span class="plank" aria-hidden="true"></span>
-          </span>
-          <span class="nm">{{ f.name }}</span>
-        </div>
-      </section>
-
-      <section class="card">
-        <h2>Dinner in {{ city.name }}</h2>
-        <p>The bill's here. Work out what each friend owes. You get <strong>one go</strong>, and the clock starts when you press Start.</p>
+    <!-- Before the first bill. -->
+    <section v-if="phase === 'intro'" class="intro">
+      <div class="card">
+        <h2>Five bills. 30 seconds each.</h2>
         <ul>
-          <li>Prices on the receipt are what you pay. No tax, tip or service to add.</li>
-          <li>Friends with a rule pay first.</li>
-          <li>Food for the table is shared by everyone at the table, birthday included.</li>
-          <li>The 🤷 easy-going lot split whatever's left evenly.</li>
+          <li>Each bill is a receipt, some friends and one question: who owes what.</li>
+          <li>Type the amount and hit Settle. You've got 30 seconds a bill.</li>
+          <li>Right and the friends cheer 😊. Wrong, or out of time, and they sulk 😢.</li>
+          <li>Same five bills for everyone today. New ones at midnight UK time.</li>
         </ul>
-      </section>
-
-      <section class="card">
-        <h2>Who's at the table</h2>
-        <div v-for="(f, i) in friends" :key="i" class="who">
-          <PixelFriend class="mini" :look="f.look" mood="neutral" :party="f.badge === 'birthday'" />
-          <div>
-            <p class="who-name">{{ f.name }} <span class="tag">{{ badgeOf(i).emoji }} {{ badgeOf(i).name }}</span></p>
-            <p class="rule">{{ ruleFor(dinner, i) }}</p>
-            <p class="reason">{{ f.reason }}</p>
-          </div>
-        </div>
-      </section>
-
-      <button class="go" type="button" @click="start">Start the clock</button>
-    </template>
-
-    <!-- Screen 2: the receipt and a box for every friend. -->
-    <div v-else-if="screen === 'play'" class="cols">
-      <div class="left">
-        <Receipt :dinner="dinner" />
       </div>
-      <form class="card pay" @submit.prevent="submit">
-        <h2>Who owes what?</h2>
-        <div v-for="(f, i) in friends" :key="i" class="row">
-          <PixelFriend class="mini" :look="f.look" mood="neutral" :party="f.badge === 'birthday'" />
-          <div class="row-body">
-            <label :for="`f${i}`" class="who-name">{{ f.name }} <span class="tag">{{ badgeOf(i).emoji }} {{ badgeOf(i).name }}</span></label>
-            <p class="rule">{{ ruleFor(dinner, i) }}</p>
-            <div class="field">
-              <span class="cur">{{ city.money.symbol }}</span>
-              <input :id="`f${i}`" v-model="state.draft[i]" inputmode="decimal" autocomplete="off" placeholder="0.00" />
-            </div>
-          </div>
-        </div>
-        <p class="owing" :class="{ ok: stillToPay === 0, over: stillToPay < 0 }">
-          <template v-if="stillToPay > 0">Still to pay: {{ money(stillToPay) }}</template>
-          <template v-else-if="stillToPay < 0">Over by {{ money(-stillToPay) }}</template>
-          <template v-else>Adds up to the bill ✓</template>
-          <small> of {{ money(solution.total) }}</small>
-        </p>
-        <p v-if="error" class="err" role="alert">{{ error }}</p>
-        <button class="go" type="submit">Settle up</button>
-        <p class="hint">One go only, so check your sums.</p>
-      </form>
-    </div>
+      <p class="tonight">Today: <span v-for="(r, i) in game.rounds" :key="i">{{ VENUES[r.venue].emoji }} {{ VENUES[r.venue].name }}<template v-if="i < game.rounds.length - 1">, </template></span></p>
+      <button class="go" type="button" @click="startRound">
+        {{ state.results.length ? `Next bill (${state.results.length + 1}/${ROUNDS_PER_GAME})` : 'Start' }}
+      </button>
+      <p class="hint">The clock only runs while a bill is on screen.</p>
+    </section>
 
-    <!-- Screen 3: who's happy, and the working. -->
-    <template v-else>
-      <section class="table" aria-label="The table">
-        <div v-for="(f, i) in friends" :key="i" class="seat" :class="moodOf(i)">
+    <!-- A bill, or how it went. -->
+    <section v-else-if="phase === 'play' || phase === 'review'" class="bill">
+      <div class="bill-head">
+        <h2>{{ venue.emoji }} {{ venue.name }} <span class="of">{{ index + 1 }}/{{ ROUNDS_PER_GAME }}</span></h2>
+        <span v-if="phase === 'play'" class="secs" :class="{ low: left <= 10 }">{{ Math.ceil(left) }}s</span>
+      </div>
+      <div v-if="phase === 'play'" class="timer" aria-hidden="true">
+        <i :style="{ width: `${(left / ROUND_SECONDS) * 100}%` }" :class="{ low: left <= 10 }"></i>
+      </div>
+
+      <div class="table" :style="{ '--n': round.friends.length }">
+        <div v-for="(f, i) in round.friends" :key="`${index}-${i}`" class="seat" :class="[moodOf(), { target: i === round.target }]">
           <span class="sit">
-            <PixelFriend class="sprite" :look="f.look" :mood="moodOf(i)" :party="f.badge === 'birthday'" />
+            <PixelFriend class="sprite" :look="f.look" :mood="moodOf()" :party="!!f.birthday" />
             <span class="plank" aria-hidden="true"></span>
           </span>
-          <span class="nm">{{ f.name }}</span>
-        </div>
-      </section>
-
-      <div class="cols">
-        <div class="left">
-          <section class="card result">
-            <h2>{{ state.right }} out of {{ friends.length }} friends happy</h2>
-            <p>{{ verdict }}</p>
-            <div v-for="(f, i) in friends" :key="i" class="res-row" :class="moodOf(i)">
-              <span class="res-name">{{ results?.[i] ? '😊' : '😢' }} {{ f.name }}</span>
-              <span class="res-you">You said {{ money(state.guess?.[i] ?? 0) }}</span>
-              <span v-if="!results?.[i]" class="res-right">Right answer {{ money(solution.amounts[i] ?? 0) }}</span>
-            </div>
-            <textarea id="share-text" class="share" readonly :value="share" aria-label="Share text"></textarea>
-            <button class="go" type="button" @click="copy">Copy result</button>
-            <p class="copied" aria-live="polite">{{ copied }}</p>
-            <dl class="stats">
-              <div><dt>Played</dt><dd>{{ stats.played }}</dd></div>
-              <div><dt>All happy</dt><dd>{{ stats.perfect }}</dd></div>
-              <div><dt>Streak</dt><dd>{{ streak }}</dd></div>
-              <div><dt>Best</dt><dd>{{ stats.best }}</dd></div>
-            </dl>
-            <p class="next">Next dinner in {{ untilNext }} (midnight UK time).</p>
-          </section>
-        </div>
-        <div class="right">
-          <section class="workings" aria-label="The working">
-            <h2>The working</h2>
-            <div v-for="(s, i) in solution.steps" :key="i" class="step">
-              <h3>{{ s.title }}</h3>
-              <p v-for="(l, j) in s.lines" :key="j">{{ l }}</p>
-              <p v-if="s.result" class="res">{{ s.result }}</p>
-            </div>
-          </section>
-          <Receipt :dinner="dinner" />
+          <span class="nm">{{ f.name }}<template v-if="f.birthday"> 🎂</template></span>
         </div>
       </div>
-    </template>
+
+      <div class="story card">
+        <p v-for="(s, i) in round.story" :key="i">{{ s }}</p>
+      </div>
+
+      <template v-if="phase === 'review' && last">
+        <div class="verdict card" :class="isRight(index) ? 'good' : 'bad'">
+          <h2>{{ reviewTitle }}</h2>
+          <p>{{ round.question }}</p>
+          <p v-if="last.answer !== null && !isRight(index)">You said {{ money(last.answer) }}.</p>
+          <p class="answer">{{ money(round.answer) }}</p>
+        </div>
+        <div class="workings">
+          <h3>The working</h3>
+          <p v-for="(w, i) in round.working" :key="i">{{ w }}</p>
+        </div>
+        <button class="go" type="button" @click="next">
+          {{ state.results.length >= ROUNDS_PER_GAME ? 'See your score' : `Next bill (${state.results.length + 1}/${ROUNDS_PER_GAME})` }}
+        </button>
+      </template>
+
+      <BillReceipt :round="round" :date="date" :index="index" />
+
+      <form v-if="phase === 'play'" class="ask" @submit.prevent="submit">
+        <label for="answer">{{ round.question }}</label>
+        <div class="ask-row">
+          <div class="field">
+            <span class="cur">£</span>
+            <input id="answer" ref="input" v-model="draft" inputmode="decimal" autocomplete="off" placeholder="0.00" enterkeyhint="go" />
+          </div>
+          <button class="settle" type="submit">Settle</button>
+        </div>
+        <p v-if="error" class="err" role="alert">{{ error }}</p>
+      </form>
+    </section>
+
+    <!-- All five done. -->
+    <section v-else class="done">
+      <div class="card">
+        <h2>{{ score }} out of {{ ROUNDS_PER_GAME }} bills right</h2>
+        <p>{{ verdict }}</p>
+        <div v-for="(r, i) in game.rounds" :key="i" class="res-row" :class="isRight(i) ? 'good' : 'bad'">
+          <span class="res-name">{{ isRight(i) ? '😊' : '😢' }} {{ VENUES[r.venue].emoji }} {{ r.place }}</span>
+          <span class="res-q">{{ r.question }} {{ money(r.answer) }}</span>
+          <span v-if="!isRight(i)" class="res-you">{{ state.results[i]?.answer == null ? 'Ran out of time' : `You said ${money(state.results[i]!.answer!)}` }}</span>
+        </div>
+        <p class="time">Total thinking time {{ clock(totalSeconds) }}</p>
+        <textarea id="share-text" class="share" readonly :value="share" aria-label="Share text"></textarea>
+        <button class="go" type="button" @click="copy">Copy result</button>
+        <p class="copied" aria-live="polite">{{ copied }}</p>
+        <dl class="stats">
+          <div><dt>Played</dt><dd>{{ stats.played }}</dd></div>
+          <div><dt>5 for 5</dt><dd>{{ stats.perfect }}</dd></div>
+          <div><dt>Streak</dt><dd>{{ streak }}</dd></div>
+          <div><dt>Best</dt><dd>{{ stats.best }}</dd></div>
+        </dl>
+        <p class="next">New bills in {{ untilNext }} (midnight UK time).</p>
+      </div>
+    </section>
   </div>
 </template>
 
@@ -253,6 +276,7 @@ async function copy() {
   --print: #4d4d52;
   --happy: #6bd47c;
   --sad: #6db5ff;
+  --alarm: #ff8a7e;
 }
 html,
 body {
@@ -278,68 +302,165 @@ body {
 
 <style scoped>
 .af {
-  max-width: 1080px;
+  max-width: 560px;
   margin: 0 auto;
-  padding: 12px max(16px, env(safe-area-inset-right)) 48px max(16px, env(safe-area-inset-left));
+  padding: 12px max(16px, env(safe-area-inset-right)) 40px max(16px, env(safe-area-inset-left));
 }
 h1,
 h2,
 .go,
-.chips {
+.settle,
+.secs {
   font-family: 'Press Start 2P', ui-monospace, monospace;
 }
 h1 {
-  font-size: clamp(26px, 7vw, 40px);
+  font-size: clamp(28px, 8vw, 40px);
   line-height: 1.15;
-  margin: 8px 0 10px;
+  margin: 10px 0;
   color: var(--mustard);
   text-shadow: 3px 3px 0 var(--line);
 }
 h2 {
   font-size: 13px;
   line-height: 1.5;
-  margin: 0 0 10px;
+  margin: 0 0 8px;
   color: var(--mustard);
 }
-h3 {
-  font-size: 21px;
-  font-weight: normal;
-  margin: 12px 0 2px;
-}
 p {
-  margin: 0 0 8px;
+  margin: 0 0 6px;
+}
+.bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
 }
 .back {
   color: var(--muted);
   text-decoration: none;
 }
+.streak {
+  color: var(--mustard);
+}
 .sub {
-  margin: 0 0 10px;
   color: var(--muted);
+  margin: 2px 0 10px;
 }
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  font-size: 10px;
+.pips {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
 }
-.chips span {
+.pips li {
+  display: grid;
+  place-items: center;
+  height: 36px;
   background: var(--wall-2);
-  border: 2px solid var(--line);
-  padding: 7px 8px;
+  border: 3px solid var(--line);
+  font-size: 18px;
+  opacity: 0.6;
+}
+.pips li.now {
+  opacity: 1;
+  border-color: var(--mustard);
+}
+.pips li.right {
+  opacity: 1;
+  background: #2f6b3a;
+}
+.pips li.wrong {
+  opacity: 1;
+  background: #2c4f78;
 }
 
-/* The table: friends sit behind one long plank. */
+.card {
+  background: var(--panel);
+  border: 3px solid var(--line);
+  box-shadow: 4px 4px 0 var(--line);
+  padding: 14px;
+  margin: 14px 0;
+}
+.card ul {
+  margin: 0;
+  padding-left: 20px;
+}
+.card li {
+  margin: 4px 0;
+}
+.tonight {
+  color: var(--muted);
+}
+.hint {
+  text-align: center;
+  color: var(--muted);
+  margin-top: 10px;
+}
+.go {
+  display: block;
+  width: 100%;
+  min-height: 56px;
+  margin-top: 12px;
+  border: 3px solid var(--line);
+  background: var(--mustard);
+  color: var(--mustard-ink);
+  font-size: 13px;
+  box-shadow: 4px 4px 0 var(--line);
+  cursor: pointer;
+}
+.go:active,
+.settle:active {
+  transform: translate(3px, 3px);
+  box-shadow: 1px 1px 0 var(--line);
+}
+.go:focus-visible,
+.settle:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* A bill. */
+.bill-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 14px;
+}
+.bill-head h2 {
+  margin: 0;
+  font-size: 14px;
+}
+.of {
+  color: var(--muted);
+  font-size: 11px;
+}
+.secs {
+  font-size: 16px;
+  color: var(--ink);
+}
+.secs.low {
+  color: var(--alarm);
+}
+.timer {
+  height: 12px;
+  margin-top: 8px;
+  background: var(--wall-2);
+  border: 3px solid var(--line);
+}
+.timer i {
+  display: block;
+  height: 100%;
+  background: var(--mustard);
+  transition: width 0.2s linear;
+}
+.timer i.low {
+  background: var(--alarm);
+}
 .table {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin: 18px -4px 0;
-  row-gap: 6px;
-}
-@media (min-width: 600px) {
-  .table {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  margin: 12px -4px 0;
 }
 .seat {
   display: grid;
@@ -350,14 +471,14 @@ p {
   position: relative;
   display: block;
   width: 100%;
-  height: 86px;
+  height: 76px;
 }
 .sprite {
   position: absolute;
   left: 50%;
-  bottom: 18px;
-  width: 64px;
-  height: 71px;
+  bottom: 16px;
+  width: 56px;
+  height: 62px;
   transform: translateX(-50%);
 }
 .seat.happy .sprite,
@@ -369,7 +490,7 @@ p {
   left: 0;
   right: 0;
   bottom: 0;
-  height: 26px;
+  height: 22px;
   background:
     linear-gradient(var(--wood-light) 0 4px, transparent 4px),
     repeating-linear-gradient(90deg, transparent 0 34px, var(--wood-dark) 34px 36px),
@@ -377,11 +498,16 @@ p {
   border-bottom: 4px solid var(--wood-dark);
 }
 .nm {
-  margin-top: 4px;
+  margin-top: 2px;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.seat.target .nm {
+  color: var(--mustard);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .seat.happy .nm {
   color: var(--happy);
@@ -401,79 +527,42 @@ p {
   .seat .sprite {
     animation: none !important;
   }
-}
-
-.cols {
-  display: grid;
-  gap: 0 28px;
-  margin-top: 6px;
-}
-@media (min-width: 900px) {
-  .cols {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: start;
+  .timer i {
+    transition: none;
   }
 }
-
-.card {
-  background: var(--panel);
-  border: 3px solid var(--line);
-  box-shadow: 4px 4px 0 var(--line);
-  padding: 14px;
-  margin: 16px 0;
+.story {
+  font-size: 22px;
 }
-.card ul {
+.story p:last-child {
   margin: 0;
-  padding-left: 20px;
-}
-.card li {
-  margin: 4px 0;
 }
 
-/* A friend with their rule, on the rules screen and beside each box. */
-.who,
-.row {
-  display: grid;
-  grid-template-columns: 48px minmax(0, 1fr);
-  gap: 10px;
-  padding: 12px 0;
-  border-top: 2px dashed rgba(0, 0, 0, 0.35);
+/* The question stays at the bottom of the screen while you read the receipt. */
+.ask {
+  position: sticky;
+  bottom: 0;
+  margin: 0 -16px;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  background: var(--wall-2);
+  border-top: 3px solid var(--line);
 }
-.who:first-of-type,
-.row:first-of-type {
-  border-top: 0;
-  padding-top: 0;
-}
-.mini {
-  width: 48px;
-  height: 53px;
-}
-.who-name {
+.ask label {
   display: block;
-  font-size: 24px;
-  margin: 0;
-}
-.tag {
-  font-size: 19px;
+  font-size: 23px;
   color: var(--mustard);
-  white-space: nowrap;
+  margin-bottom: 6px;
 }
-.rule {
-  margin: 2px 0 6px;
+.ask-row {
+  display: flex;
+  gap: 8px;
 }
-.reason {
-  color: var(--muted);
-  font-size: 19px;
-  margin: 0;
-}
-
-/* Paying. */
 .field {
+  flex: 1;
   display: flex;
   align-items: center;
   background: var(--paper);
   border: 3px solid var(--line);
-  color: #222;
 }
 .field:focus-within {
   outline: 3px solid var(--mustard);
@@ -482,6 +571,7 @@ p {
   font-family: 'IBM Plex Mono', ui-monospace, monospace;
   font-size: 22px;
   padding-left: 10px;
+  color: #222;
 }
 .field input {
   flex: 1;
@@ -490,81 +580,92 @@ p {
   background: transparent;
   font-family: 'IBM Plex Mono', ui-monospace, monospace;
   font-size: 24px;
-  padding: 10px 8px;
+  padding: 8px;
   min-height: 52px;
   color: #1e1e22;
   outline: none;
 }
-.owing {
-  font-size: 24px;
-  margin: 12px 0 6px;
-  color: var(--mustard);
-}
-.owing.ok {
-  color: var(--happy);
-}
-.owing.over {
-  color: #ff8a7e;
-}
-.owing small {
-  font-size: 19px;
-  color: var(--muted);
-}
-.err {
-  color: #ff8a7e;
-}
-.hint {
-  text-align: center;
-  color: var(--muted);
-  margin: 10px 0 0;
-}
-.go {
-  display: block;
-  width: 100%;
-  min-height: 56px;
-  margin-top: 10px;
+.settle {
+  flex: none;
+  min-width: 96px;
   border: 3px solid var(--line);
   background: var(--mustard);
   color: var(--mustard-ink);
-  font-size: 13px;
-  box-shadow: 4px 4px 0 var(--line);
+  font-size: 12px;
+  box-shadow: 3px 3px 0 var(--line);
   cursor: pointer;
 }
-.go:active {
-  transform: translate(3px, 3px);
-  box-shadow: 1px 1px 0 var(--line);
+.err {
+  color: var(--alarm);
+  margin: 6px 0 0;
 }
-.go:focus-visible {
-  outline: 3px solid var(--ink);
-  outline-offset: 2px;
+
+/* How it went. */
+.verdict.good {
+  border-color: #1d4a26;
+  background: #2f6b3a;
+}
+.verdict.bad {
+  background: #2c4f78;
+  border-color: #142a44;
+}
+.verdict h2 {
+  color: var(--ink);
+  font-size: 15px;
+}
+.answer {
+  font-family: 'Press Start 2P', ui-monospace, monospace;
+  font-size: 22px;
+  margin: 8px 0 0;
+}
+.workings {
+  background: var(--paper);
+  color: var(--print);
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-size: 15px;
+  line-height: 1.5;
+  padding: 14px 18px;
+  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.35);
+}
+.workings h3 {
+  font-size: 13px;
+  font-weight: 600;
+  margin: 0 0 4px;
+  color: #2f2f33;
+}
+.workings p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.workings p:last-child {
+  font-weight: 600;
+  color: #1f1f22;
 }
 
 /* The end. */
 .res-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
   gap: 0 12px;
-  padding: 6px 0;
+  padding: 8px 0;
   border-top: 2px dashed rgba(0, 0, 0, 0.35);
 }
 .res-name {
   font-size: 23px;
 }
-.res-you {
-  text-align: right;
-  white-space: nowrap;
+.res-q {
+  color: var(--muted);
 }
-.res-right {
-  grid-column: 1 / -1;
+.res-you {
   color: var(--sad);
 }
-.res-row.happy .res-you {
-  color: var(--happy);
+.time {
+  margin-top: 10px;
+  color: var(--muted);
 }
 .share {
   display: block;
   width: 100%;
-  margin-top: 14px;
+  margin-top: 8px;
   resize: none;
   background: var(--wall-2);
   color: var(--ink);
@@ -599,33 +700,5 @@ p {
 }
 .next {
   color: var(--muted);
-}
-.workings {
-  background: var(--paper);
-  color: var(--print);
-  font-family: 'IBM Plex Mono', ui-monospace, monospace;
-  font-size: 14px;
-  line-height: 1.5;
-  padding: 18px;
-  margin: 16px 0;
-  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.35);
-}
-.workings h2 {
-  color: #2f2f33;
-  font-size: 12px;
-}
-.workings h3 {
-  font-size: 14px;
-  font-weight: 600;
-  color: #2f2f33;
-  margin: 14px 0 2px;
-}
-.workings p {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-.workings .res {
-  font-weight: 600;
-  color: #1f1f22;
 }
 </style>

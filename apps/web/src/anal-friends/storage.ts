@@ -1,15 +1,13 @@
-import { previousDate } from '@day26/shared'
+import { previousDate, type RoundResult } from '@day26/shared'
 
 /** Today's game on this device. localStorage can throw or be empty, so every call is guarded. */
 export interface DayState {
-  /** Set when the player presses Start, which is when the clock starts. */
-  startedAt?: number
-  finishedAt?: number
-  /** What the player typed for each friend, by seat. */
-  draft: string[]
-  /** The one guess, in minor units, by seat. */
-  guess?: number[]
-  right?: number
+  /** One per bill answered, in order. */
+  results: RoundResult[]
+  /** When the current bill's 30 seconds started. Unset between bills. */
+  roundStartedAt?: number
+  /** Showing how the last bill went, before moving on. */
+  reviewing: boolean
 }
 
 export interface Stats {
@@ -20,9 +18,9 @@ export interface Stats {
   lastPlayed?: string
 }
 
-// v2: one box per friend and one shot. Games saved by the first version are ignored.
-const dayKey = (date: string) => `day26:anal-friends:v2:${date}`
-const statsKey = 'day26:anal-friends:v2:stats'
+// v3: five quick bills a day. Games saved by earlier versions are ignored.
+const dayKey = (date: string) => `day26:anal-friends:v3:${date}`
+const statsKey = 'day26:anal-friends:v3:stats'
 
 function read<T>(key: string): T | null {
   try {

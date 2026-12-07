@@ -1,104 +1,95 @@
 import { describe, expect, it } from 'vitest'
-import { generateDinner, lineTotal, marks, parseMoney, shareText, solve, CITIES } from './analFriends'
+import { generateGame, lineTotal, parseMoney, shareText, ROUNDS_PER_GAME, VENUES, type VenueId } from './analFriends'
 
 const dates = Array.from({ length: 400 }, (_, i) => new Date(Date.UTC(2026, 11, 7 + i)).toISOString().slice(0, 10))
+const games = dates.map(generateGame)
+const rounds = games.flatMap((g) => g.rounds)
 
-describe('generateDinner', () => {
-  const dinners = dates.map(generateDinner)
-
-  it('is the same dinner for the same date', () => {
-    const a = generateDinner('2026-12-07')
-    const b = generateDinner('2026-12-07')
-    expect(a.solution.amounts).toEqual(b.solution.amounts)
-    expect(a.items).toEqual(b.items)
+describe('generateGame', () => {
+  it('is the same game for the same date', () => {
+    expect(generateGame('2026-12-07')).toEqual(generateGame('2026-12-07'))
   })
 
-  it('keeps the table small', () => {
-    for (const d of dinners) {
-      expect(d.friends.length).toBeGreaterThanOrEqual(4)
-      expect(d.friends.length).toBeLessThanOrEqual(6)
-      expect(d.friends.filter((f) => f.badge !== 'easy').length).toBeLessThanOrEqual(2)
-      expect(d.friends.some((f) => f.badge === 'easy')).toBe(true)
+  it('has five bills, with dinner 2 to 4 times and no other venue twice', () => {
+    for (const g of games) {
+      expect(g.rounds).toHaveLength(ROUNDS_PER_GAME)
+      const dinners = g.rounds.filter((r) => r.venue === 'dinner').length
+      expect(dinners).toBeGreaterThanOrEqual(2)
+      expect(dinners).toBeLessThanOrEqual(4)
+      const others = g.rounds.filter((r) => r.venue !== 'dinner').map((r) => r.venue)
+      expect(new Set(others).size).toBe(others.length)
     }
   })
 
-  it('keeps the receipt short: one main and at most one drink each, one dish for the table', () => {
-    for (const d of dinners) {
-      d.friends.forEach((_, i) => {
-        const mine = d.items.filter((it) => it.owner === i)
-        expect(mine.filter((it) => it.kind === 'food')).toHaveLength(1)
-        expect(mine.filter((it) => it.kind === 'drink').length).toBeLessThanOrEqual(1)
-      })
-      expect(d.items.filter((it) => it.owner === null && it.kind === 'food')).toHaveLength(1)
+  it('uses every venue', () => {
+    expect(new Set(rounds.map((r) => r.venue))).toEqual(new Set(Object.keys(VENUES) as VenueId[]))
+  })
+
+  it('has new friends on every bill', () => {
+    for (const g of games) {
+      const names = g.rounds.flatMap((r) => r.friends.map((f) => f.name))
+      expect(new Set(names).size).toBe(names.length)
     }
   })
 
-  it('comes out to exact money that adds up to the bill, with nothing added on', () => {
-    for (const d of dinners) {
-      const s = d.solution
-      for (const a of s.amounts) expect(Number.isInteger(a) && a >= 0).toBe(true)
-      expect(s.amounts.reduce((x, y) => x + y, 0)).toBe(s.total)
-      expect(s.total).toBe(d.items.reduce((x, it) => x + lineTotal(it), 0))
+  it('keeps every bill small enough for 30 seconds', () => {
+    for (const r of rounds) {
+      expect(r.friends.length).toBeGreaterThanOrEqual(2)
+      expect(r.friends.length).toBeLessThanOrEqual(5)
+      expect(r.lines.length).toBeLessThanOrEqual(10)
+      expect(r.working.length).toBeLessThanOrEqual(5)
     }
   })
 
-  it('solves the same way twice', () => {
-    for (const d of dinners.slice(0, 50)) {
-      expect(solve({ city: d.city, friends: d.friends, items: d.items })?.amounts).toEqual(d.solution.amounts)
+  it('has a whole-penny answer that the working ends on', () => {
+    for (const r of rounds) {
+      expect(Number.isInteger(r.answer) && r.answer > 0).toBe(true)
+      const fmt = new Intl.NumberFormat('en-GB', { minimumFractionDigits: 2 }).format(r.answer / 100)
+      expect(r.working.at(-1)).toContain(`£${fmt}`)
+      expect([...r.story, r.question, ...r.working].join(' ')).not.toMatch(/NaN|undefined/)
     }
   })
 
-  it('serves every city', () => {
-    expect(new Set(dinners.map((d) => d.city.id))).toEqual(new Set(CITIES.map((c) => c.id)))
-  })
-
-  it('keeps wine guy days free of wine by the glass, and teetotallers off the drinks', () => {
-    for (const d of dinners) {
-      if (d.friends.some((f) => f.badge === 'wine')) expect(d.items.filter((it) => it.wine).every((it) => it.owner === null)).toBe(true)
-      else expect(d.items.some((it) => it.wine && it.owner === null)).toBe(false)
-      d.friends.forEach((f, i) => {
-        if (f.badge === 'teetotal') expect(d.items.filter((it) => it.owner === i && it.kind === 'drink' && it.price > 0)).toEqual([])
-      })
+  it('works out the right answer for each kind of bill', () => {
+    for (const r of rounds) {
+      const total = r.lines.reduce((x, l) => x + lineTotal(l), 0)
+      if (r.question.startsWith('How much is the round')) expect(r.answer).toBe(total)
+      if (r.question.includes('change')) expect([2000, 5000]).toContain(r.answer + total)
+      if (r.story.some((s) => s.includes('birthday'))) expect(r.answer * (r.friends.length - 1)).toBe(total)
+      if (r.venue === 'club') expect(r.answer * r.friends.length).toBe(total)
     }
   })
 
-  it('writes working that ends on the bill total', () => {
-    for (const d of dinners.slice(0, 60)) {
-      expect(d.solution.steps.at(-1)?.result).toContain('✓')
-      expect(d.solution.steps.flatMap((s) => s.lines).join(' ')).not.toMatch(/NaN|undefined/)
-    }
+  it('hides the total when the total is the question', () => {
+    for (const r of rounds) if (r.question.startsWith('How much')) expect(r.showTotal).toBe(false)
   })
 })
 
-describe('one shot', () => {
-  const d = generateDinner('2026-12-07')
-  const right = d.solution.amounts
-
-  it('marks every friend right with the right answer', () => {
-    expect(marks(d, right).every(Boolean)).toBe(true)
-  })
-
-  it('marks a friend wrong when their amount is off by a penny', () => {
-    expect(marks(d, right.map((a, i) => (i === 0 ? a + 1 : a)))).toEqual(right.map((_, i) => i !== 0))
-  })
-
-  it('shares the score and a face per friend, without the amounts', () => {
-    const text = shareText(d, right.map((a, i) => (i === 0 ? a + 1 : a)), 252)
-    const [head, faces] = text.split('\n')
-    expect(head).toBe(`Anal Friends #1 ${d.city.flag} ${d.city.name} · ${right.length - 1}/${right.length} · 4:12`)
-    expect(faces).toBe(['😢', ...right.slice(1).map(() => '😊')].join(''))
-    expect(text).not.toMatch(/\d+\.\d\d/)
+describe('shareText', () => {
+  const g = generateGame('2026-12-07')
+  it('shows the score, time and a face per bill, without amounts', () => {
+    const results = g.rounds.map((r, i) => ({ answer: i === 0 ? null : r.answer, seconds: 12.4 }))
+    const [head, row] = shareText(g, results).split('\n')
+    expect(head).toBe('Anal Friends #1 · 4/5 · 1:02')
+    expect(row?.match(/😊/g)).toHaveLength(4)
+    expect(row?.match(/😢/g)).toHaveLength(1)
+    expect(shareText(g, results)).not.toMatch(/£|\d+\.\d\d/)
   })
 })
 
 describe('parseMoney', () => {
-  const gbp = { symbol: '£', minor: 2 }
   it('reads the ways people type money', () => {
-    expect(parseMoney('12.5', gbp)).toBe(1250)
-    expect(parseMoney('£12.50', gbp)).toBe(1250)
-    expect(parseMoney('12,50', gbp)).toBe(1250)
-    expect(parseMoney('1,234.50', gbp)).toBe(123450)
-    expect(parseMoney('', gbp)).toBeNull()
-    expect(parseMoney('1.2.3', gbp)).toBeNull()
+    expect(parseMoney('12.5')).toBe(1250)
+    expect(parseMoney('£12.50')).toBe(1250)
+    expect(parseMoney('12,50')).toBe(1250)
+    expect(parseMoney('1,234.50')).toBe(123450)
+    expect(parseMoney('')).toBeNull()
+    expect(parseMoney('1.2.3')).toBeNull()
+  })
+})
+
+describe('places', () => {
+  it('never sends you to the same place twice in a day', () => {
+    for (const g of games) expect(new Set(g.rounds.map((r) => r.place)).size).toBe(g.rounds.length)
   })
 })

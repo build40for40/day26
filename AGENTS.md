@@ -46,7 +46,7 @@ Requirements are in `REQUIREMENTS.md`.
 A pnpm workspace, all TypeScript, set up as the monorepo rule in `../AGENTS.md` says (root `pnpm-workspace.yaml`, one `pnpm-lock.yaml`, pnpm pinned under `packageManager`).
 
 - `apps/web`: Vue 3 and Vite, one site with a page per game. Each game has a folder with its own `index.html` and entry (`flash/`, `pub/`, `anal-friends/`) listed in `vite.config.ts`. Builds to `apps/web/dist/day26/`. Pub is scaffolded: its design, art prompts and a page with the scene, tickets and till are in `apps/web/src/pub/`.
-- `packages/shared`: code every game imports. The daily seed (`londonDate`, `mulberry32`), the Flash rounds (`buildFlashGame`), the score checks (`parseScore`), the Anal Friends dinners (`generateDinner`) and the Pub menu and totals (`PUB_MENU`, `pubOrderTotal`, `pubTip`).
+- `packages/shared`: code every game imports. The daily seed (`londonDate`, `mulberry32`), the Flash rounds (`buildFlashGame`), the score checks (`parseScore`), the Anal Friends bills (`generateGame`) and the Pub menu and totals (`PUB_MENU`, `pubOrderTotal`, `pubTip`).
 - `workers/api`: one Worker named `day26` that serves `apps/web/dist` as static assets on `build40for40.com/day26/*` and runs only `/day26/api/*`. The leaderboard is a D1 database called `day26`, with migrations in `workers/api/migrations/`.
 
 Tests sit next to their code as `*.test.ts`. Every package has `check` (type-check, then tests).
@@ -85,10 +85,11 @@ Playing and reading the leaderboard need no account. Posting a score does, the s
 
 ## Anal Friends decisions that came out of building it
 
-- One dinner a day in one city (New York, London or Rome), 4 to 6 friends, at most 2 with a rule other than 🤷 easy-going. One main each, maybe one drink, and one dish for the table. Cities and personalities are data in `packages/shared/src/analFriends.ts`.
-- Prices are final in every city: no tax, tip, service or cover charge. The first version had them and Lawrence found it too hard even with a calculator.
-- Rule-based friends pay first, then the 🤷 easy-going lot split whatever's left evenly. The 🍷 wine guy and a 💸 "I've got Jo" friend join that split. Food for the table is ÷ everyone at the table, birthday included.
-- A rules screen comes first with every friend's rule written out. The clock starts when the player presses Start.
-- Every friend has their own box, and the player gets one go. The score is how many friends they got right, shown as happy or sad avatars, then the working line by line.
-- The generator rerolls orders until every share is exact money that adds up to the bill. Tests check it across 400 days.
-- One go a day per device, with the guess, timer and a streak of days played in localStorage. No leaderboard yet. In dev, `?date=YYYY-MM-DD` plays another day.
+- Five quick bills a day, 30 seconds each, for a faster payoff than one long dinner. Dinner is 2 to 4 of them, and the rest are a café, pub, club, takeaway or brunch, never the same one twice in a day. Venues, places and menus are data in `packages/shared/src/analFriends.ts`, and adding a venue means a generator there.
+- Every bill has new friends (2 to 5) and asks one question with one amount, like what Dev owes, the cost of a round or the change from £50. London and pounds only.
+- Prices are final: no tax, tip, service or cover charge. An earlier version had them and Lawrence found it too hard even with a calculator. Takeaway delivery and service fees are the one exception, split evenly.
+- When the total is the answer, the receipt hides it and shows unit prices, so there's still maths to do.
+- The clock starts when the player presses Start and runs per bill. Running out of time counts as wrong, including coming back to a bill after its 30 seconds are up.
+- One go per bill. Right or wrong shows the friends happy or sad, the answer and the working, then the next bill. The end screen shows the score out of 5 and a share line with no amounts in it.
+- The generator rerolls until the answer is a whole number of pennies. Tests check it across 400 days.
+- One go a day per device, with answers, times and a streak of days played in localStorage under `v3` keys. No leaderboard yet. In dev, `?date=YYYY-MM-DD` plays another day.
