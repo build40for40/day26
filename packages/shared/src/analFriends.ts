@@ -12,7 +12,7 @@ import { mulberry32, seedFromString } from './daily'
 
 type Rng = () => number
 
-export type HairStyle = 'short' | 'long' | 'bun' | 'afro' | 'bald' | 'spiky' | 'cap'
+export type HairStyle = 'short' | 'long' | 'bob' | 'bun' | 'afro' | 'bald' | 'spiky' | 'cap' | 'hijab'
 export type VenueId = 'dinner' | 'cafe' | 'pub' | 'club' | 'takeaway' | 'brunch'
 
 export interface Money {
@@ -27,6 +27,8 @@ export interface Look {
   hairStyle: HairStyle
   shirt: number
   glasses: boolean
+  beard?: boolean
+  earrings?: boolean
 }
 
 export interface Friend {
@@ -84,10 +86,41 @@ export const VENUES: Record<VenueId, { name: string; emoji: string; places: stri
   brunch: { name: 'Brunch', emoji: '🥂', places: ['Eggs & Bubbles', 'The Avo Club', 'Sunday Best', 'Brunch Club E8'] },
 }
 
-const NAMES = [
-  'Jo', 'Tom', 'Sam', 'Priya', 'Kofi', 'Mei', 'Ali', 'Rosa', 'Dev', 'Ana', 'Finn', 'Zara', 'Leo', 'Nia', 'Raj', 'Ivy',
-  'Max', 'Yusuf', 'Hana', 'Olu', 'Bea', 'Kit', 'Luca', 'Ines', 'Tariq', 'Noor', 'Cal', 'Femi', 'Ben', 'Gus', 'Amara',
-  'Theo', 'Lola', 'Ravi', 'Esme', 'Jonah',
+/*
+ * The regulars: 25 friends with fixed names and looks, so the same faces keep turning up
+ * across the week. Skin 0 to 4 runs light to dark. Hair: 0 dark brown, 1 brown, 2 auburn,
+ * 3 blonde, 4 black, 5 grey, 6 ginger. Shirts are 8 colours.
+ */
+type Regular = readonly [name: string, look: Look]
+const L = (skin: number, hair: number, hairStyle: HairStyle, shirt: number, extra: Partial<Look> = {}): Look => ({
+  skin, hair, hairStyle, shirt, glasses: false, ...extra,
+})
+export const CAST: readonly Regular[] = [
+  ['Priya', L(2, 4, 'long', 5, { earrings: true })],
+  ['Mei', L(0, 4, 'bob', 6, { glasses: true })],
+  ['Rosa', L(1, 1, 'long', 0, { earrings: true })],
+  ['Zara', L(3, 4, 'bun', 4, { earrings: true })],
+  ['Nia', L(4, 4, 'afro', 2, { earrings: true })],
+  ['Ivy', L(0, 3, 'long', 3)],
+  ['Hana', L(1, 0, 'bob', 7)],
+  ['Noor', L(2, 4, 'hijab', 1)],
+  ['Bea', L(0, 6, 'bun', 3, { glasses: true })],
+  ['Amara', L(4, 4, 'bun', 7, { earrings: true })],
+  ['Esme', L(0, 2, 'bob', 4)],
+  ['Ines', L(1, 0, 'long', 6, { earrings: true })],
+  ['Tom', L(0, 1, 'short', 1)],
+  ['Kofi', L(4, 4, 'short', 2, { beard: true })],
+  ['Ali', L(2, 4, 'short', 3, { beard: true })],
+  ['Dev', L(2, 4, 'spiky', 7)],
+  ['Finn', L(0, 6, 'short', 3)],
+  ['Leo', L(1, 0, 'spiky', 0)],
+  ['Raj', L(3, 5, 'bald', 1, { glasses: true })],
+  ['Yusuf', L(3, 4, 'short', 6, { beard: true })],
+  ['Olu', L(4, 4, 'cap', 4)],
+  ['Luca', L(1, 0, 'short', 5, { beard: true })],
+  ['Gus', L(0, 5, 'bald', 2, { beard: true })],
+  ['Theo', L(0, 3, 'cap', 0, { glasses: true })],
+  ['Sam', L(2, 1, 'short', 4, { glasses: true })],
 ]
 
 const pick = <T>(r: Rng, a: readonly T[]): T => a[Math.floor(r() * a.length)]!
@@ -153,25 +186,16 @@ const line = (d: Dish, who?: string, qty = 1): Line => ({ name: d[0], price: d[1
 
 interface Ctx {
   r: Rng
-  /** Names already used today, so every bill has new friends. */
+  /** Regulars already out today, so every bill has new faces. */
   used: Set<string>
 }
 
-function randomLook(r: Rng): Look {
-  return {
-    skin: Math.floor(r() * 5),
-    hair: Math.floor(r() * 7),
-    hairStyle: pick(r, ['short', 'long', 'bun', 'afro', 'bald', 'spiky', 'cap'] as const),
-    shirt: Math.floor(r() * 8),
-    glasses: r() < 0.25,
-  }
-}
-
+/** n regulars for a bill, avoiding anyone already out today where possible. */
 function gang(ctx: Ctx, n: number): Friend[] {
-  const free = NAMES.filter((x) => !ctx.used.has(x))
-  const names = shuffle(ctx.r, free.length >= n ? free : NAMES).slice(0, n)
-  for (const x of names) ctx.used.add(x)
-  return names.map((name) => ({ name, look: randomLook(ctx.r) }))
+  const free = CAST.filter(([name]) => !ctx.used.has(name))
+  const picked = shuffle(ctx.r, free.length >= n ? free : CAST).slice(0, n)
+  for (const [name] of picked) ctx.used.add(name)
+  return picked.map(([name, look]) => ({ name, look: { ...look } }))
 }
 
 const plus = (parts: number[]) => (parts.length > 1 ? `${parts.map(F).join(' + ')} = ${F(sum(parts))}` : F(parts[0] ?? 0))

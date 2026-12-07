@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { gamePoints, generateGame, lineTotal, parseMoney, shareText, ROUNDS_PER_GAME, VENUES, type VenueId } from './analFriends'
+import { CAST, gamePoints, generateGame, lineTotal, parseMoney, shareText, ROUNDS_PER_GAME, VENUES, type VenueId } from './analFriends'
 
 const dates = Array.from({ length: 400 }, (_, i) => new Date(Date.UTC(2026, 11, 7 + i)).toISOString().slice(0, 10))
 const games = dates.map((d) => generateGame(d))
@@ -96,6 +96,17 @@ describe('parseMoney', () => {
     expect(parseMoney('1,234.50')).toBe(123450)
     expect(parseMoney('')).toBeNull()
     expect(parseMoney('1.2.3')).toBeNull()
+  })
+})
+
+describe('the regulars', () => {
+  it('are 25 different names', () => {
+    expect(new Set(CAST.map(([name]) => name)).size).toBe(25)
+  })
+
+  it('always look the same, whichever bill they turn up on', () => {
+    const looks = new Map(CAST.map(([name, look]) => [name, JSON.stringify(look)]))
+    for (const r of rounds) for (const f of r.friends) expect(JSON.stringify(f.look)).toBe(looks.get(f.name))
   })
 })
 

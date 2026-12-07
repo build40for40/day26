@@ -20,8 +20,8 @@ export interface Stats {
   lastPlayed?: string
 }
 
-// v5: the original bills with an optional timer. Games saved by earlier versions are ignored, but the stats carry on.
-const dayKey = (date: string) => `day26:anal-friends:v5:${date}`
+// v6: the original bills, an optional timer and the 25 regulars. Games saved by earlier versions are ignored, but the stats carry on.
+const dayKey = (date: string) => `day26:anal-friends:v6:${date}`
 const statsKey = 'day26:anal-friends:v3:stats'
 const timerKey = 'day26:anal-friends:timer'
 const variantKey = (date: string) => `day26:anal-friends:test-variant:${date}`

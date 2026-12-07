@@ -86,12 +86,13 @@ Playing and reading the leaderboard need no account. Posting a score does, the s
 ## Anal Friends decisions that came out of building it
 
 - Five quick bills a day, for a faster payoff than one long dinner. Dinner is 2 to 4 of them, and the rest are a café, pub, club, takeaway or brunch, never the same one twice in a day. Venues, places and menus are data in `packages/shared/src/analFriends.ts`, and adding a venue means a generator there.
-- Every bill has new friends (2 to 5) and asks one question with one amount, like what Dev owes, the cost of a round or the change from £50. London and pounds only.
+- The friends are 25 regulars with fixed names and looks (`CAST` in `packages/shared/src/analFriends.ts`), so the same faces come back across the week. 12 women, 12 men and Sam, and a look should match its name: beards and short hair for the men, long hair, bobs, buns, a hijab and earrings for the women. A day uses up to about 20 of them, never the same one twice.
+- Every bill has 2 to 5 friends and asks one question with one amount, like what Dev owes, the cost of a round or the change from £50. London and pounds only.
 - A bill should take about 30 seconds of mental maths. We tried rounder, gentler prices (whole pounds and 50p) and went back to these: the bills were fine once the game made sense, so prices like £14.50 and a £3.49 delivery fee stay.
 - Prices are final: no tax, tip, service or cover charge. Takeaway delivery and service fees are the one exception, split evenly.
 - When the total is the answer, the receipt hides it and shows unit prices, so there's still maths to do.
 - The ⏱ timer is a switch on the start screen, off the first time, then remembering your last choice. It locks once the first bill is answered. On, each bill is a 30 second countdown, running out (even after a reload) counts as wrong, and right bills are worth 150 points instead of 100. Off, a clock counts up and nothing times out.
 - One go per bill. Right or wrong shows the friends happy or sad, the answer and the working, then the next bill. The end screen shows bills right, points and a share line with no amounts in it (⏱ marks a timed game).
 - The generator rerolls until the answer is a whole number of pennies. Tests check it across 400 days.
-- One go a day per device, with answers, times and a streak of days played in localStorage. The day's game is under a `v5` key and the stats under `v3`, so streaks survived the changes. No leaderboard yet. In dev, `?date=YYYY-MM-DD` plays another day.
+- One go a day per device, with answers, times and a streak of days played in localStorage. The day's game is under a `v6` key and the stats under `v3`, so streaks survived the changes. No leaderboard yet. In dev, `?date=YYYY-MM-DD` plays another day.
 - For testing, five quick taps on an invisible spot at the bottom left of the receipt (under the total), or of the score card, forget today's go and serve a different game on that device. It's live on purpose, and it leaves the stats alone.

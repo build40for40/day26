@@ -70,6 +70,12 @@ export function spritePixels(look: Look, mood: Mood, party: boolean): Run[] {
       R(3, 5, 3, 12, hair)
       R(12, 5, 12, 12, hair)
       break
+    case 'bob':
+      short()
+      R(4, 5, 11, 5, hair)
+      R(3, 5, 3, 10, hair)
+      R(12, 5, 12, 10, hair)
+      break
     case 'bun':
       short()
       R(6, 0, 9, 1, hair)
@@ -103,6 +109,30 @@ export function spritePixels(look: Look, mood: Mood, party: boolean): Run[] {
       P(7, 2, '#ffffff')
       break
     }
+    case 'hijab': {
+      // A headscarf round the face, over the ears and neck.
+      const scarf = SHIRT[(look.shirt + 5) % SHIRT.length]!
+      R(5, 1, 10, 1, scarf)
+      R(4, 2, 11, 4, scarf)
+      R(3, 3, 3, 13, scarf)
+      R(12, 3, 12, 13, scarf)
+      R(4, 11, 4, 13, scarf)
+      R(11, 11, 11, 13, scarf)
+      R(5, 12, 10, 13, scarf)
+      break
+    }
+  }
+
+  if (look.beard) {
+    R(4, 8, 4, 10, hair)
+    R(11, 8, 11, 10, hair)
+    R(5, 10, 6, 10, hair)
+    R(9, 10, 10, 10, hair)
+    R(5, 11, 10, 11, hair)
+  }
+  if (look.earrings) {
+    P(3, 9, '#ffd23f')
+    P(12, 9, '#ffd23f')
   }
 
   if (party) {
