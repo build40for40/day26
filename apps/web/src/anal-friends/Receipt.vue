@@ -37,8 +37,8 @@ const bars = Array.from({ length: 34 }, (_, i) => 1 + ((i * 7 + d.number * 3) % 
         <p v-for="(it, j) in table" :key="j" class="line"><span>{{ label(it) }}</span><span>{{ price(it) }}</span></p>
       </section>
       <hr />
-      <p class="line"><span>SUBTOTAL</span><span>{{ num(d.solution.itemsSubtotal) }}</span></p>
-      <p v-for="([l, a], j) in d.solution.extras" :key="j" class="line"><span>{{ l }}</span><span>{{ num(a) }}</span></p>
+      <p class="line"><span>ITEMS</span><span>{{ d.items.filter((it) => it.price > 0).length }}</span></p>
+      <p class="line"><span>TAX, TIP &amp; SERVICE</span><span>INCLUDED</span></p>
       <hr class="double" />
       <p class="line total"><span>TOTAL</span><span>{{ formatMoney(d.solution.total, d.city.money) }}</span></p>
       <hr />
