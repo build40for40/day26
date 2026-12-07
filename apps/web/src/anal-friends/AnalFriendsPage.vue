@@ -113,7 +113,7 @@ function chooseTimer(seconds: number) {
 }
 const timerBlurb = computed(() => {
   const p = pointsPerBill(timer.value)
-  const mood = timer.value <= 15 ? 'Absolute chaos.' : timer.value <= 30 ? 'Hard, but that’s the fun.' : 'Easy does it. Good for your first go.'
+  const mood = timer.value <= 15 ? 'Absolute chaos.' : timer.value <= 30 ? 'Hard, but that’s the fun.' : 'Easy does it. A good warm up.'
   return `${mood} ${timer.value} seconds a bill, ${p} points each. Run out and it counts as wrong.`
 })
 

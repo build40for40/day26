@@ -54,8 +54,8 @@ export const saveDay = (date: string, state: DayState) => write(dayKey(date), st
 export function loadTimerChoice(): number {
   const v = read<number | boolean>(timerKey)
   const seconds = v === true ? 30 : typeof v === 'number' ? v : 0
-  // No timer and 45 seconds are gone, so those (and first-timers) start on the easy 60.
-  return TIMERS.some((t) => t.seconds === seconds) ? seconds : 60
+  // No timer and 45 seconds are gone, so those (and first-timers) start on 30, the one Ben recommends.
+  return TIMERS.some((t) => t.seconds === seconds) ? seconds : 30
 }
 export const saveTimerChoice = (seconds: number) => write(timerKey, seconds)
 
