@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { londonDate, MAX_NAME_LENGTH, type AnalFriendsScoreSubmission, type RoundResult } from '@day26/shared'
-import { analFriendsReturnState, getAuth } from '../flash/auth'
+import { getAuth, returnToCurrentPage } from '../flash/auth'
 import { savedName, saveName } from '../flash/storage'
 
 /**
@@ -21,6 +21,7 @@ const busy = ref(false)
 const error = ref('')
 const boardError = ref(false)
 const rows = ref<{ name: string; billsRight: number; points: number; timer: number; totalMs: number }[] | null>(null)
+const section = ref<HTMLElement | null>(null)
 
 async function load() {
   boardError.value = false
@@ -46,7 +47,7 @@ async function signIn() {
   busy.value = true
   error.value = ''
   try {
-    await (await getAuth()).signIn({ state: analFriendsReturnState })
+    await (await getAuth()).signIn({ state: { returnTo: returnToCurrentPage('#leaderboard') } })
   } catch {
     error.value = 'Sign-in isn’t loading. Try again.'
   } finally {
@@ -87,11 +88,14 @@ const secs = (ms: number) => `${Math.round(ms / 1000)}s`
 onMounted(() => {
   void load()
   void checkSignIn()
+  if (window.location.hash === '#leaderboard') {
+    section.value?.scrollIntoView({ block: 'start' })
+  }
 })
 </script>
 
 <template>
-  <section class="card board">
+  <section id="leaderboard" ref="section" class="card board">
     <h2>Today’s leaderboard</h2>
     <p class="muted">Most points wins. Quicker total time breaks a tie.</p>
 
