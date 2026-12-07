@@ -5,6 +5,7 @@ import { postScore } from './api'
 import { getAuth } from './auth'
 import { FlashGame } from './game'
 import Leaderboard from './Leaderboard.vue'
+import FlashVoice from './FlashVoice.vue'
 import flashPortrait from './flash-portrait.webp'
 import { clearAttempt, loadAttempt, saveAttempt, saveName, savedName } from './storage'
 
@@ -30,6 +31,16 @@ const posted = ref(earlier?.posted ?? false)
 const game = ref<FlashGame | null>(null)
 const live = reactive({ now: 0 })
 const answer = ref('')
+const reaction = ref<'idle' | 'peek' | 'right' | 'wrong'>('idle')
+const rightLines = ['Purrfect. I’ll allow it.', 'That was pawsitively quick. Irritating.', 'Purrhaps you’ve done this before.']
+const flashLine = computed(() => {
+  if (stage.value === 'intro') return 'Take your time, darling. I’m counting.'
+  if (posted.value) return 'Purrfect. I suppose we’ll have to put that up.'
+  if (stage.value === 'done') return allCorrect.value ? 'Five out of five. Purrfectly respectable.' : 'A whisker off. The window opens again tomorrow.'
+  if (reaction.value === 'wrong') return 'A whisker off.'
+  if (reaction.value === 'right' && game.value) return rightLines[(game.value.round - 1) % rightLines.length]
+  return ''
+})
 const message = ref('')
 const name = ref(savedName())
 const saving = ref(false)
@@ -84,6 +95,7 @@ function hardReset() {
   stopTick()
   clearAttempt(date)
   game.value = null
+  reaction.value = 'idle'
   answer.value = ''
   message.value = ''
   saveError.value = ''
@@ -112,6 +124,7 @@ function press(event: Event) {
   const g = game.value
   if (!g || g.looking) return
   g.pressStart(performance.now())
+  reaction.value = 'peek'
   live.now = performance.now()
   if (!tick) tick = window.setInterval(() => (live.now = performance.now()), 50)
   message.value = ''
@@ -133,6 +146,7 @@ function submit() {
     return
   }
   answer.value = ''
+  reaction.value = result === 'wrong' ? 'wrong' : 'right'
   message.value = result === 'wrong' && g.status !== 'done' ? "Not quite. On to the next one, but today's leaderboard is gone." : ''
   if (g.status === 'done') {
     stopTick()
@@ -251,11 +265,12 @@ async function post() {
       <Leaderboard ref="board" :date="date" />
     </template>
 
-    <figure v-if="stage === 'intro' || stage === 'done'" class="flash">
+    <figure v-if="stage !== 'left'" class="flash" :class="[reaction, { 'at-play': stage === 'playing' }]">
       <img :src="flashPortrait" alt="Flash the cheetah" width="600" height="750" />
-      <figcaption v-if="stage === 'intro'">Take your time. I’m counting.</figcaption>
-      <figcaption v-else-if="posted">I suppose we’ll have to put that up.</figcaption>
+      <figcaption v-if="flashLine && !looking">{{ flashLine }}</figcaption>
     </figure>
+
+    <FlashVoice v-if="stage === 'intro' || stage === 'done'" />
   </main>
 </template>
 

@@ -117,3 +117,33 @@ header { position: relative; }
   user-select: none;
   touch-action: manipulation;
 }
+
+.flash img {
+  transform-origin: 68% 82%;
+}
+
+.flash.at-play {
+  min-height: 5.75rem;
+}
+
+.flash.at-play img {
+  width: 4.5rem;
+}
+
+.flash.peek img { animation: lean-in 240ms ease-out both; }
+.flash.right img { animation: nod 420ms ease-in-out; }
+.flash.wrong img { animation: tilt 440ms ease-in-out; }
+
+@keyframes lean-in {
+  to { transform: translateX(-.15rem) rotate(-3deg); }
+}
+@keyframes nod {
+  45% { transform: translateY(.15rem) rotate(4deg); }
+}
+@keyframes tilt {
+  45% { transform: rotate(-6deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flash img { animation: none !important; }
+}
