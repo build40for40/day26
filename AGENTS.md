@@ -22,7 +22,7 @@ Source: the "Day 26 - ideation" page in Superthread, under the Day 26 page.
 
 **MVP:** three games, with the aim of playing them every day.
 1. **Pub game:** Overcooked-style drink orders with prices that get harder like Tetris, with a max backlog of orders.
-2. **Flash card game (Flash):** two very long numbers to add or subtract, visible only while a button is held. Lowest total time wins (time held plus time answering).
+2. **Cheetah Maths (the flash card game, with Flash the cheetah as the character):** two very long numbers to add or subtract, visible only while a button is held. Lowest total time wins (time held plus time answering).
 3. **Anal Friends:** a short daily timed bill-splitting game. Friends have conditions (fair split, one doesn't drink), like a knapsack puzzle, then you do the maths on the receipt.
 
 **Stretch:** the DIY "will it fit?" game (work out object dimensions from a few clues in a photo).
@@ -36,7 +36,7 @@ Source: the "Day 26 - ideation" page in Superthread, under the Day 26 page.
 ## Who builds what
 
 - **Lawrence:** Anal Friends (the bill splitting game).
-- **Samira:** the flash card game.
+- **Samira:** Cheetah Maths, the flash card game.
 - **Ben:** the repo scaffolding.
 
 Requirements are in `REQUIREMENTS.md`.
