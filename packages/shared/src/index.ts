@@ -1,4 +1,5 @@
 export * from './daily'
 export * from './flash'
+export * from './analFriends'
 export * from './scores'
 export * from './workos'

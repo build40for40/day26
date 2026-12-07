@@ -24,5 +24,6 @@ export default defineConfig(({ mode }) => ({
     proxy: mode === 'fake' ? undefined : { '/day26/api': 'http://localhost:8787' },
   },
   plugins: [vue(), ...(mode === 'fake' ? [fakeApi()] : [])],
+  optimizeDeps: { exclude: ['@day26/shared'] },
   test: { environment: 'jsdom' },
 }))
