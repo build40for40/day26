@@ -71,5 +71,5 @@ Tests sit next to their code as `*.test.ts`. Every package has `check` (type-che
 ## Flash decisions that came out of building it
 
 - One go a day per device, remembered in localStorage. Reloading mid game counts as the go, and a wrong answer leaves no score.
-- The Worker rejects times under 0.3 seconds a round and keeps a player's first score of the day (one row per player and date).
+- The score is the total of time held plus time answering, with answering capped at 60 seconds a round. The Worker rejects totals under 0.8 seconds a round and keeps a player's first score of the day (one row per player and date).
 - Add and subtract grow 3, 4, 5, 6, 6 digits across rounds 1, 2 and 5. Multiply is 3 digits by 1 or 2 digits, and divide is a 2 digit answer times a divisor from 2 to 19.

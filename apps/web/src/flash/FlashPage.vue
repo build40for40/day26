@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref } from 'vue'
-import { buildFlashGame, formatHold, londonDate, londonDateLabel, MAX_NAME_LENGTH, ROUNDS, SYMBOLS } from '@day26/shared'
+import { buildFlashGame, formatTime, londonDate, londonDateLabel, MAX_NAME_LENGTH, ROUNDS, SYMBOLS } from '@day26/shared'
 import { postScore } from './api'
 import { FlashGame } from './game'
 import Leaderboard from './Leaderboard.vue'
@@ -15,6 +15,7 @@ const earlier = loadAttempt(date)
 const stage = ref<'intro' | 'playing' | 'over' | 'done'>(
   earlier ? (earlier.status === 'done' ? 'done' : 'over') : 'intro',
 )
+const totalMs = ref(earlier?.totalMs ?? 0)
 const holdMs = ref(earlier?.holdMs ?? 0)
 const posted = ref(earlier?.posted ?? false)
 
@@ -74,8 +75,9 @@ function submit() {
     saveAttempt(date, { status: 'over' })
     stage.value = 'over'
   } else if (g.status === 'done') {
+    totalMs.value = g.totalMs
     holdMs.value = g.holdMs
-    saveAttempt(date, { status: 'done', holdMs: g.holdMs })
+    saveAttempt(date, { status: 'done', totalMs: g.totalMs, holdMs: g.holdMs })
     stage.value = 'done'
   }
 }
@@ -84,10 +86,10 @@ async function post() {
   saving.value = true
   saveError.value = ''
   try {
-    await postScore({ date, playerId: playerId(), name: name.value, holdMs: holdMs.value })
+    await postScore({ date, playerId: playerId(), name: name.value, totalMs: totalMs.value })
     saveName(name.value)
     posted.value = true
-    saveAttempt(date, { status: 'done', holdMs: holdMs.value, posted: true })
+    saveAttempt(date, { status: 'done', totalMs: totalMs.value, holdMs: holdMs.value, posted: true })
     await board.value?.load()
   } catch (e) {
     saveError.value = e instanceof Error ? e.message : "Your score didn't save. Try again."
@@ -105,15 +107,15 @@ async function post() {
     <template v-if="stage === 'intro'">
       <p class="muted">Today's game, {{ dateLabel }} (London). Everyone gets the same numbers.</p>
       <div class="card">
-        <p>Hold the button to see two numbers. Let go and work out the answer, as slowly as you like.</p>
-        <p>Only the time you hold counts, and every extra look adds to it. {{ ROUNDS }} rounds, lowest total wins. One wrong answer and it's over.</p>
+        <p>Hold the button to see two numbers. Let go and work out the answer.</p>
+        <p>Your time is how long you hold plus how long you take to answer, and every extra look adds to it. {{ ROUNDS }} rounds, lowest total wins. One wrong answer and it's over.</p>
         <p class="muted">You get one go a day.</p>
       </div>
       <button @click="start">Start</button>
     </template>
 
     <template v-else-if="stage === 'playing' && round && game">
-      <p class="muted">Round {{ game.round + 1 }} of {{ ROUNDS }} · held {{ formatHold(elapsed) }}</p>
+      <p class="muted">Round {{ game.round + 1 }} of {{ ROUNDS }} · time {{ formatTime(elapsed) }}</p>
       <div class="card sum" :class="{ hidden: !looking }" aria-live="off">
         <template v-if="looking">
           <span class="num">{{ round.a }}</span>
@@ -158,8 +160,8 @@ async function post() {
     <template v-else-if="stage === 'done'">
       <div class="card">
         <h2>All {{ ROUNDS }} right</h2>
-        <p class="total">{{ formatHold(holdMs) }}</p>
-        <p class="muted">Total time holding the button.</p>
+        <p class="total">{{ formatTime(totalMs) }}</p>
+        <p v-if="holdMs" class="muted">Held {{ formatTime(holdMs) }}, answering {{ formatTime(totalMs - holdMs) }}.</p>
         <form v-if="!posted" @submit.prevent="post">
           <label class="muted" for="name">Your name for the leaderboard</label>
           <input id="name" v-model="name" :maxlength="MAX_NAME_LENGTH" autocomplete="nickname" />

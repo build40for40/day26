@@ -4,7 +4,7 @@ const API = `${import.meta.env.BASE_URL}api`
 
 export interface LeaderboardRow {
   name: string
-  holdMs: number
+  totalMs: number
 }
 
 export async function fetchLeaderboard(date: string): Promise<LeaderboardRow[]> {
