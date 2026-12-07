@@ -13,13 +13,14 @@ export async function fetchLeaderboard(date: string): Promise<LeaderboardRow[]> 
   return ((await res.json()) as { scores: LeaderboardRow[] }).scores
 }
 
-export async function postScore(score: ScoreSubmission, token: string): Promise<void> {
+export async function postScore(score: ScoreSubmission, token: string): Promise<'created' | 'already-posted'> {
   const res = await fetch(`${API}/scores`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: JSON.stringify({ ...score, totalMs: Math.round(score.totalMs) }),
   })
-  if (res.ok) return
+  if (res.status === 409) return 'already-posted'
+  if (res.ok) return 'created'
   const body = (await res.json().catch(() => null)) as { error?: string } | null
   throw new Error(body?.error ?? "Your score didn't save. Try again.")
 }

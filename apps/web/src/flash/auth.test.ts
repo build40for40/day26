@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { callbackReturnTo, resolveReturnTo } from './auth'
+import { callbackReturnTo, defaultPlayerName, resolveReturnTo } from './auth'
 
 const origin = 'https://build40for40.com'
 const basePath = '/day26/'
@@ -49,5 +49,14 @@ describe('callbackReturnTo', () => {
     const unsafe = JSON.stringify({ returnTo: 'https://evil.example/day26/pub/' })
     expect(callbackReturnTo(`?code=abc123&state=${encodeURIComponent(unsafe)}`, origin, basePath)).toBeNull()
     expect(callbackReturnTo('?code=abc123', origin, basePath)).toBeNull()
+  })
+})
+
+describe('defaultPlayerName', () => {
+  it('prefers saved name, then profile name, then Player', () => {
+    expect(defaultPlayerName({ firstName: 'Ada', lastName: 'Lovelace' }, '  Sam  ')).toBe('Sam')
+    expect(defaultPlayerName({ firstName: 'Ada', lastName: 'Lovelace' }, '   ')).toBe('Ada Lovelace')
+    expect(defaultPlayerName({ firstName: null, lastName: null }, '')).toBe('Player')
+    expect(defaultPlayerName(null, '')).toBe('Player')
   })
 })

@@ -1,4 +1,4 @@
-import { mulberry32, seedFromString } from './daily'
+import { isDateString, randomPuzzleSeed, resolvePuzzleSeed, seededRng } from './daily'
 import { cleanName } from './scores'
 
 /*
@@ -433,9 +433,15 @@ const brunch: Gen = (ctx) => {
 
 const GENERATORS: Record<VenueId, Gen> = { dinner, cafe, pub, club, takeaway, brunch }
 
-/** Today's five bills. Same date, same game, for everyone. A variant serves a different game, for testing. */
-export function generateGame(date: string, variant = ''): DailyGame {
-  const r = mulberry32(seedFromString(`anal-friends:v3:${date}${variant ? `:${variant}` : ''}`))
+/**
+ * Generates five Anal Friends bills.
+ * - A `YYYY-MM-DD` date maps deterministically to one of the 365 set daily puzzle inputs (`day-001`..`day-365`).
+ * - A canonical `day-NNN` input or a random seed from `randomPuzzleSeed()` is used directly.
+ * - A variant serves a different game, for testing.
+ */
+export function generateGame(dateOrSeed: string, variant = ''): DailyGame {
+  const resolved = resolvePuzzleSeed(dateOrSeed)
+  const r = seededRng(`anal-friends:v3:${resolved}${variant ? `:${variant}` : ''}`)
   const dinners = between(r, 2, 4)
   const others = shuffle(r, ['cafe', 'pub', 'club', 'takeaway', 'brunch'] as VenueId[]).slice(0, ROUNDS_PER_GAME - dinners)
   const order = shuffle(r, [...Array<VenueId>(dinners).fill('dinner'), ...others])
@@ -456,9 +462,16 @@ export function generateGame(date: string, variant = ''): DailyGame {
       }
       ctx.used = before
     }
-    throw new Error(`No ${venue} bill came out for ${date}`)
+    throw new Error(`No ${venue} bill came out for ${dateOrSeed}`)
   })
-  return { date, number: dinnerNumber(date), rounds }
+  const dayMatch = /^day-(\d+)$/.exec(dateOrSeed)
+  const number = isDateString(dateOrSeed) ? dinnerNumber(dateOrSeed) : dayMatch ? Number(dayMatch[1]) : 0
+  return { date: dateOrSeed, number, rounds }
+}
+
+/** Generates a fresh random five-bill Anal Friends game for signed-in "Play again" replays. */
+export function generateRandomAnalFriendsGame(seed: string = randomPuzzleSeed('anal-friends')): DailyGame {
+  return generateGame(seed)
 }
 
 export interface RoundResult {
@@ -482,7 +495,8 @@ export function shareText(game: DailyGame, results: readonly RoundResult[], time
   const secs = Math.round(sum(results.map((x) => x.seconds)))
   const time = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`
   const row = game.rounds.map((rd, i) => `${VENUES[rd.venue].emoji}${results[i]?.answer === rd.answer ? '😊' : '😢'}`).join(' ')
-  return `Anal Friends ${gameLabel(game.number)} · ${right}/${game.rounds.length} · ${gamePoints(game, results, timerSeconds)} pts · ${timerSeconds ? `⏱${timerSeconds}s · ` : ''}${time}\n${row}`
+  const label = isDateString(game.date) || /^day-\d+$/.test(game.date) ? gameLabel(game.number) : 'Random'
+  return `Anal Friends ${label} · ${right}/${game.rounds.length} · ${gamePoints(game, results, timerSeconds)} pts · ${timerSeconds ? `⏱${timerSeconds}s · ` : ''}${time}\n${row}`
 }
 
 /** What the score screen posts to the leaderboard. The Worker works out the score itself from these. */

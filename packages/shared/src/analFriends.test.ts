@@ -1,6 +1,26 @@
 import { describe, expect, it } from 'vitest'
-import { archiveDates, BONUS_GAMES, CAST, gameLabel, gamePoints, generateGame, isArchiveDate, LAUNCH_DATE, lineTotal, parseMoney, shareText, ROUNDS_PER_GAME, VENUES, type VenueId } from './analFriends'
+import {
+  archiveDates,
+  BONUS_GAMES,
+  CAST,
+  gameLabel,
+  gamePoints,
+  generateGame,
+  generateRandomAnalFriendsGame,
+  isArchiveDate,
+  LAUNCH_DATE,
+  lineTotal,
+  parseAnalFriendsScore,
+  parseMoney,
+  ROUNDS_PER_GAME,
+  shareText,
+  VENUES,
+  type VenueId,
+} from './analFriends'
+import { DAILY_PUZZLE_COUNT, DAILY_PUZZLE_INPUTS, dailyPuzzleInput, randomPuzzleSeed } from './daily'
 
+const dailyGames = DAILY_PUZZLE_INPUTS.map((input) => generateGame(input))
+const dailyRounds = dailyGames.flatMap((g) => g.rounds)
 const dates = Array.from({ length: 400 }, (_, i) => new Date(Date.UTC(2026, 11, 7 + i)).toISOString().slice(0, 10))
 const games = dates.map((d) => generateGame(d))
 const rounds = games.flatMap((g) => g.rounds)
@@ -152,5 +172,79 @@ describe('archive', () => {
     for (const date of archiveDates(LAUNCH_DATE)) {
       for (const r of generateGame(date).rounds) expect(Number.isInteger(r.answer)).toBe(true)
     }
+  })
+})
+
+describe('365 daily puzzle inputs and random replays', () => {
+  it('generates 365 deterministic daily games with valid whole-penny bills', () => {
+    expect(DAILY_PUZZLE_INPUTS).toHaveLength(DAILY_PUZZLE_COUNT)
+    expect(dailyGames).toHaveLength(365)
+    expect(dailyRounds).toHaveLength(365 * ROUNDS_PER_GAME)
+
+    for (let i = 0; i < DAILY_PUZZLE_INPUTS.length; i++) {
+      const input = DAILY_PUZZLE_INPUTS[i]!
+      const g = dailyGames[i]!
+      expect(g.number).toBe(i + 1)
+      expect(g.rounds).toHaveLength(ROUNDS_PER_GAME)
+      expect(generateGame(input)).toEqual(g)
+
+      const names = g.rounds.flatMap((r) => r.friends.map((f) => f.name))
+      expect(new Set(names).size).toBe(names.length)
+      expect(new Set(g.rounds.map((r) => r.place)).size).toBe(g.rounds.length)
+
+      for (const r of g.rounds) {
+        expect(Number.isInteger(r.answer) && r.answer > 0).toBe(true)
+        const fmt = new Intl.NumberFormat('en-GB', { minimumFractionDigits: 2 }).format(r.answer / 100)
+        expect(r.working.at(-1)).toContain(`£${fmt}`)
+        expect([...r.story, r.question, ...r.working].join(' ')).not.toMatch(/NaN|undefined/)
+      }
+    }
+  })
+
+  it('maps calendar dates onto the 365 canonical daily puzzle inputs', () => {
+    expect(generateGame('2026-12-07').rounds).toEqual(generateGame(dailyPuzzleInput('2026-12-07')).rounds)
+    expect(generateGame('2027-06-15').rounds).toEqual(generateGame(dailyPuzzleInput('2027-06-15')).rounds)
+    // 365 days after launch wraps back to day-001.
+    expect(generateGame('2027-12-07').rounds).toEqual(generateGame('2026-12-07').rounds)
+  })
+
+  it('generates fresh random replay games with valid whole-penny bills', () => {
+    const a = generateRandomAnalFriendsGame()
+    const b = generateRandomAnalFriendsGame()
+    const c = generateGame(randomPuzzleSeed('anal-friends'))
+
+    for (const g of [a, b, c]) {
+      expect(g.rounds).toHaveLength(ROUNDS_PER_GAME)
+      for (const r of g.rounds) {
+        expect(Number.isInteger(r.answer) && r.answer > 0).toBe(true)
+      }
+    }
+    expect(a.date).not.toBe(b.date)
+    expect(a.rounds).not.toEqual(b.rounds)
+
+    const results = a.rounds.map((r) => ({ answer: r.answer, seconds: 10 }))
+    expect(shareText(a, results, 30).split('\n')[0]).toBe('Anal Friends Random · 5/5 · 1000 pts · ⏱30s · 0:50')
+  })
+
+  it('scores daily submissions against the 365-mapped puzzle for today', () => {
+    const today = '2026-12-07'
+    const game = generateGame(today)
+    const parsed = parseAnalFriendsScore(
+      {
+        date: today,
+        name: 'Ben',
+        timer: 30,
+        results: game.rounds.map((r) => ({ answer: r.answer, seconds: 10 })),
+      },
+      today,
+    )
+    expect(parsed).toEqual({
+      date: today,
+      name: 'Ben',
+      timer: 30,
+      billsRight: 5,
+      points: 1000,
+      totalMs: 50000,
+    })
   })
 })

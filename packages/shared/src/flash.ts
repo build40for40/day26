@@ -1,4 +1,4 @@
-import { mulberry32, randInt, seedFromString } from './daily'
+import { randInt, randomPuzzleSeed, resolvePuzzleSeed, seededRng } from './daily'
 
 export type Operation = 'add' | 'subtract' | 'multiply' | 'divide'
 
@@ -54,8 +54,13 @@ function makeRound(rng: () => number, op: Operation, round: number): FlashRound 
   }
 }
 
-/** The daily game: the same five rounds for everyone on a London date. */
-export function buildFlashGame(date: string): FlashRound[] {
-  const rng = mulberry32(seedFromString(`day26-flash-${date}`))
+/** The daily game: maps a London date to one of 365 set daily puzzles, or builds from an explicit seed. */
+export function buildFlashGame(dateOrSeed: string): FlashRound[] {
+  const rng = seededRng(`day26-flash-${resolvePuzzleSeed(dateOrSeed)}`)
   return ROUND_OPS.map((op, round) => makeRound(rng, op, round))
+}
+
+/** A freshly generated random Flash game for signed-in replay rounds. */
+export function buildRandomFlashGame(seed = randomPuzzleSeed('flash')): FlashRound[] {
+  return buildFlashGame(seed)
 }

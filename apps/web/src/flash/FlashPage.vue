@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
-import { buildFlashGame, formatTime, londonDate, londonDateLabel, MAX_NAME_LENGTH, ROUNDS, SYMBOLS } from '@day26/shared'
+import { buildFlashGame, buildRandomFlashGame, formatTime, londonDate, londonDateLabel, ROUNDS, SYMBOLS } from '@day26/shared'
 import { postScore } from './api'
-import { getAuth } from './auth'
+import { defaultPlayerName, getAuth, returnToCurrentPage, type AuthUser } from './auth'
 import { FlashGame } from './game'
 import Leaderboard from './Leaderboard.vue'
 import FlashWordmark from './FlashWordmark.vue'
@@ -14,9 +14,9 @@ const home = import.meta.env.BASE_URL
 const date = londonDate()
 const dateLabel = londonDateLabel(date)
 
-// One go a day per device, because the numbers are the same all day. A reload mid game counts as the go.
+// Today's daily puzzle is tracked per device. A reload mid daily game counts as the daily attempt; signed-in players can replay random puzzles after.
 const earlier = loadAttempt(date)
-// 'left' is a game that was started and never finished.
+// 'left' is a daily game that was started and never finished.
 const stage = ref<'intro' | 'playing' | 'left' | 'done'>(
   earlier ? (earlier.status === 'started' ? 'left' : 'done') : 'intro',
 )
@@ -31,6 +31,13 @@ const posted = ref(earlier?.posted ?? false)
 
 const game = ref<FlashGame | null>(null)
 const practicing = ref(false)
+const replaying = ref(false)
+const replayDone = ref(false)
+const replayTotalMs = ref(0)
+const replayHoldMs = ref(0)
+const replayCorrect = ref(0)
+const replayAllCorrect = computed(() => replayCorrect.value === ROUNDS)
+
 const live = reactive({ now: 0 })
 const answer = ref('')
 const reaction = ref<'idle' | 'peek' | 'right' | 'wrong'>('idle')
@@ -41,44 +48,103 @@ const flashLine = computed(() => {
     if (reaction.value === 'wrong') return 'A whisker off. Have another go.'
     return 'A rehearsal, darling. Even I have those.'
   }
+  if (replaying.value) {
+    if (replayDone.value) return replayAllCorrect.value ? 'Five out of five. Purrfectly respectable.' : 'A whisker off. Fancy another go?'
+    if (reaction.value === 'wrong') return 'A whisker off.'
+    if (reaction.value === 'right' && game.value) return rightLines[(game.value.round - 1) % rightLines.length]
+    return ''
+  }
   if (stage.value === 'intro') return 'Take your time, darling. I’m counting.'
   if (posted.value) return 'Purrfect. I suppose we’ll have to put that up.'
-  if (stage.value === 'done') return allCorrect.value ? 'Five out of five. Purrfectly respectable.' : 'A whisker off. The window opens again tomorrow.'
+  if (stage.value === 'done') return allCorrect.value ? 'Five out of five. Purrfectly respectable.' : 'A whisker off. Fancy another go?'
   if (reaction.value === 'wrong') return 'A whisker off.'
   if (reaction.value === 'right' && game.value) return rightLines[(game.value.round - 1) % rightLines.length]
   return ''
 })
 const message = ref('')
-const name = ref(savedName())
 const saving = ref(false)
 const saveError = ref('')
 const board = ref<InstanceType<typeof Leaderboard> | null>(null)
 
-// Playing needs no account. Sign-in is only asked for once there's a score to post.
+// Playing today's puzzle needs no account. Sign-in unlocks automatic leaderboard submission and unlimited random replays.
 const signedIn = ref<boolean | null>(null)
+const currentUser = ref<AuthUser | null>(null)
 const authError = ref('')
 
-async function checkSignIn() {
-  if (practicing.value || stage.value !== 'done' || !allCorrect.value || posted.value) return
+async function autoPostScore(user: AuthUser) {
+  if (saving.value || posted.value || stage.value !== 'done' || !allCorrect.value || answers.value.length !== ROUNDS) return
+  saving.value = true
+  saveError.value = ''
+  try {
+    const playerName = defaultPlayerName(user, savedName())
+    const token = await (await getAuth()).getAccessToken()
+    await postScore({ date, name: playerName, totalMs: totalMs.value, answers: answers.value }, token)
+    saveName(playerName)
+    posted.value = true
+    saveAttempt(date, {
+      status: 'done',
+      totalMs: totalMs.value,
+      holdMs: holdMs.value,
+      correct: correct.value,
+      answers: answers.value,
+      posted: true,
+    })
+    await board.value?.load()
+  } catch (e) {
+    saveError.value = e instanceof Error ? e.message : "Your score didn't save. Try again."
+  } finally {
+    saving.value = false
+  }
+}
+
+async function syncAuthAndAutoPost() {
+  if (practicing.value || (stage.value !== 'done' && stage.value !== 'left')) return
   authError.value = ''
   try {
-    signedIn.value = (await getAuth()).getUser() !== null
+    const user = (await getAuth()).getUser()
+    currentUser.value = user
+    signedIn.value = user !== null
+    if (user) await autoPostScore(user)
+  } catch {
+    currentUser.value = null
+    signedIn.value = false
+    authError.value = "Sign-in isn't loading right now. Try again."
+  }
+}
+
+onMounted(() => {
+  if (new URLSearchParams(window.location.search).has('practice')) startPractice()
+  else void syncAuthAndAutoPost()
+})
+
+async function playAgain() {
+  if (signedIn.value) {
+    startReplay()
+    return
+  }
+  authError.value = ''
+  try {
+    const auth = await getAuth()
+    const user = auth.getUser()
+    currentUser.value = user
+    signedIn.value = user !== null
+    if (user) {
+      await autoPostScore(user)
+      startReplay()
+      return
+    }
+    await auth.signIn({ state: { returnTo: returnToCurrentPage() } })
   } catch {
     signedIn.value = false
     authError.value = "Sign-in isn't loading right now. Try again."
   }
 }
-onMounted(() => {
-  if (new URLSearchParams(window.location.search).has('practice')) startPractice()
-  else void checkSignIn()
-})
 
-async function signIn() {
-  authError.value = ''
-  try {
-    await (await getAuth()).signIn()
-  } catch {
-    authError.value = "Sign-in isn't loading right now. Try again."
+async function retryAutoPost() {
+  if (currentUser.value) {
+    await autoPostScore(currentUser.value)
+  } else {
+    await syncAuthAndAutoPost()
   }
 }
 
@@ -106,6 +172,11 @@ function hardReset() {
   stopTick()
   clearAttempt(date)
   game.value = null
+  replaying.value = false
+  replayDone.value = false
+  replayTotalMs.value = 0
+  replayHoldMs.value = 0
+  replayCorrect.value = 0
   reaction.value = 'idle'
   answer.value = ''
   message.value = ''
@@ -122,6 +193,8 @@ function startPractice() {
   const a = 12 + Math.floor(Math.random() * 18)
   const b = 3 + Math.floor(Math.random() * 15)
   practicing.value = true
+  replaying.value = false
+  replayDone.value = false
   prepareGame(new FlashGame([{ a, b, op: 'add', answer: a + b }]))
 }
 
@@ -139,7 +212,7 @@ function leavePractice() {
   game.value = null
   practicing.value = false
   reaction.value = 'idle'
-  void checkSignIn()
+  void syncAuthAndAutoPost()
 }
 
 function prepareGame(nextGame: FlashGame) {
@@ -154,13 +227,37 @@ function start() {
   clearPracticeLink()
   saveAttempt(date, { status: 'started' })
   practicing.value = false
+  replaying.value = false
+  replayDone.value = false
   prepareGame(new FlashGame(buildFlashGame(date)))
   stage.value = 'playing'
+}
+
+function startReplay() {
+  clearPracticeLink()
+  practicing.value = false
+  replaying.value = true
+  replayDone.value = false
+  replayTotalMs.value = 0
+  replayHoldMs.value = 0
+  replayCorrect.value = 0
+  prepareGame(new FlashGame(buildRandomFlashGame()))
+}
+
+function leaveReplay() {
+  release()
+  stopTick()
+  game.value = null
+  replaying.value = false
+  replayDone.value = false
+  reaction.value = 'idle'
+  message.value = ''
 }
 
 const round = computed(() => game.value?.current)
 const looking = computed(() => game.value?.looking ?? false)
 const elapsed = computed(() => game.value?.elapsed(live.now) ?? 0)
+const isPlaying = computed(() => practicing.value || stage.value === 'playing' || (replaying.value && !replayDone.value))
 
 function press(event: Event) {
   event.preventDefault()
@@ -191,6 +288,17 @@ function submit() {
   answer.value = ''
   reaction.value = result === 'wrong' ? 'wrong' : 'right'
   if (practicing.value) return
+  if (replaying.value) {
+    message.value = result === 'wrong' && g.status !== 'done' ? 'Not quite. On to the next one.' : ''
+    if (g.status === 'done') {
+      stopTick()
+      replayTotalMs.value = g.totalMs
+      replayHoldMs.value = g.holdMs
+      replayCorrect.value = g.correct
+      replayDone.value = true
+    }
+    return
+  }
   message.value = result === 'wrong' && g.status !== 'done' ? "Not quite. On to the next one, but today's leaderboard is gone." : ''
   if (g.status === 'done') {
     stopTick()
@@ -200,24 +308,7 @@ function submit() {
     answers.value = [...g.answers]
     saveAttempt(date, { status: 'done', totalMs: g.totalMs, holdMs: g.holdMs, correct: g.correct, answers: [...g.answers] })
     stage.value = 'done'
-    void checkSignIn()
-  }
-}
-
-async function post() {
-  saving.value = true
-  saveError.value = ''
-  try {
-    const token = await (await getAuth()).getAccessToken()
-    await postScore({ date, name: name.value, totalMs: totalMs.value, answers: answers.value }, token)
-    saveName(name.value)
-    posted.value = true
-    saveAttempt(date, { status: 'done', totalMs: totalMs.value, holdMs: holdMs.value, correct: correct.value, answers: answers.value, posted: true })
-    await board.value?.load()
-  } catch (e) {
-    saveError.value = e instanceof Error ? e.message : "Your score didn't save. Try again."
-  } finally {
-    saving.value = false
+    void syncAuthAndAutoPost()
   }
 }
 </script>
@@ -230,12 +321,12 @@ async function post() {
       <span class="cheetah" aria-hidden="true" @click="tapCheetah">🐆</span>
     </header>
 
-    <template v-if="!practicing && stage === 'intro'">
+    <template v-if="!practicing && !replaying && stage === 'intro'">
       <p class="muted">Today's game, {{ dateLabel }} (London). Everyone gets the same numbers.</p>
       <div class="card">
         <p>Hold to peek at two numbers. Release to hide them, then enter your answer.</p>
         <p>Your time is how long you hold plus how long you take to answer, and every extra look adds to it. {{ ROUNDS }} rounds, lowest total wins. You play all {{ ROUNDS }} whatever happens, but only {{ ROUNDS }} out of {{ ROUNDS }} goes on the leaderboard.</p>
-        <p class="muted">You get one go a day.</p>
+        <p class="muted">Play today's set puzzle first. Sign in to post your score and keep playing random puzzles after.</p>
       </div>
       <div class="game-actions">
         <button class="secondary" @click="startPractice">Try a practice round</button>
@@ -243,11 +334,12 @@ async function post() {
       </div>
     </template>
 
-    <template v-else-if="(practicing || stage === 'playing') && round && game">
+    <template v-else-if="isPlaying && round && game">
       <template v-if="practicing">
         <h2>Practice round</h2>
         <p class="muted">Hold to see the numbers. Let go, then enter your answer. This won't use your daily attempt.</p>
       </template>
+      <p v-else-if="replaying" class="muted">Replay · Round {{ game.round + 1 }} of {{ ROUNDS }} · time {{ formatTime(elapsed) }}</p>
       <p v-else class="muted">Round {{ game.round + 1 }} of {{ ROUNDS }} · time {{ formatTime(elapsed) }}</p>
       <div class="sum" :class="{ revealed: looking }" aria-live="off">
         <span class="number-card">{{ looking ? round.a : '' }}</span>
@@ -275,6 +367,7 @@ async function post() {
       </form>
       <p v-if="message" class="error" role="status">{{ message }}</p>
       <button v-if="practicing" class="secondary leave-practice" @click="leavePractice">Leave practice</button>
+      <button v-else-if="replaying" class="secondary leave-practice" @click="leaveReplay">Back to today's result</button>
     </template>
 
     <template v-else-if="practicing && game">
@@ -290,10 +383,26 @@ async function post() {
       </div>
     </template>
 
+    <template v-else-if="replaying && replayDone">
+      <div class="card result">
+        <h2>{{ replayAllCorrect ? `All ${ROUNDS} right` : `${replayCorrect} of ${ROUNDS} right` }}</h2>
+        <p class="total">{{ formatTime(replayTotalMs) }}</p>
+        <p v-if="replayHoldMs" class="muted">Held {{ formatTime(replayHoldMs) }}, answering {{ formatTime(replayTotalMs - replayHoldMs) }}.</p>
+        <p class="muted">Random replay · doesn't affect today's leaderboard.</p>
+      </div>
+      <div class="game-actions">
+        <button @click="startReplay">Play again</button>
+        <button class="secondary" @click="leaveReplay">Back to today's result</button>
+      </div>
+    </template>
+
     <template v-else-if="stage === 'left'">
       <div class="card">
         <h2>You left today's game</h2>
-        <p>It was started on this phone and not finished, so there's no score today. Come back tomorrow for a fresh game, same for everyone.</p>
+        <p>It was started on this device and not finished, so there's no score on today's leaderboard.</p>
+        <p v-if="!signedIn" class="muted">Sign in to keep playing random puzzles.</p>
+        <p v-if="authError" class="error">{{ authError }}</p>
+        <button class="play-again" @click="playAgain">Play again</button>
       </div>
       <Leaderboard :date="date" />
     </template>
@@ -303,7 +412,10 @@ async function post() {
         <h2>{{ correct }} of {{ ROUNDS }} right</h2>
         <p class="total">{{ formatTime(totalMs) }}</p>
         <p v-if="holdMs" class="muted">Held {{ formatTime(holdMs) }}, answering {{ formatTime(totalMs - holdMs) }}.</p>
-        <p>Only {{ ROUNDS }} out of {{ ROUNDS }} goes on the leaderboard. Come back tomorrow for a fresh game.</p>
+        <p>Only {{ ROUNDS }} out of {{ ROUNDS }} goes on today's leaderboard.</p>
+        <p v-if="!signedIn" class="muted">Sign in to keep playing random puzzles.</p>
+        <p v-if="authError" class="error">{{ authError }}</p>
+        <button class="play-again" @click="playAgain">Play again</button>
       </div>
       <Leaderboard :date="date" />
     </template>
@@ -313,29 +425,26 @@ async function post() {
         <h2>All {{ ROUNDS }} right</h2>
         <p class="total">{{ formatTime(totalMs) }}</p>
         <p v-if="holdMs" class="muted">Held {{ formatTime(holdMs) }}, answering {{ formatTime(totalMs - holdMs) }}.</p>
-        <p v-if="posted" class="muted">Your score is on the board. Back tomorrow for a new game.</p>
+        <p v-if="posted" class="muted">Your score is on the leaderboard.</p>
+        <p v-else-if="saving" class="muted">Saving your score to the leaderboard…</p>
         <p v-else-if="signedIn === null && !authError" class="muted">One moment…</p>
-        <div v-else-if="!signedIn">
-          <p>Sign in to put your score on the leaderboard. It's saved on this phone, so it'll still be here when you're back.</p>
-          <p v-if="authError" class="error">{{ authError }}</p>
-          <button @click="signIn">Sign in to post my score</button>
+        <p v-else-if="!signedIn" class="muted">Sign in to post your score to the leaderboard and keep playing random puzzles.</p>
+        <p v-if="authError" class="error">{{ authError }}</p>
+        <p v-if="saveError" class="error">{{ saveError }}</p>
+        <div class="game-actions play-again">
+          <button v-if="signedIn && saveError && !posted" class="secondary" :disabled="saving" @click="retryAutoPost">Retry saving score</button>
+          <button @click="playAgain">Play again</button>
         </div>
-        <form v-else @submit.prevent="post">
-          <label class="muted" for="name">Your name for the leaderboard</label>
-          <input id="name" v-model="name" :maxlength="MAX_NAME_LENGTH" autocomplete="nickname" />
-          <p v-if="saveError" class="error">{{ saveError }}</p>
-          <button type="submit" :disabled="saving || name.trim() === ''">{{ saving ? 'Saving…' : 'Post my score' }}</button>
-        </form>
       </div>
       <Leaderboard ref="board" :date="date" />
     </template>
 
-    <figure v-if="stage !== 'left' || practicing" class="flash" :class="[reaction, {
-      'at-play': stage === 'playing' || practicing,
-      'with-fixture': stage !== 'playing' && !practicing,
+    <figure v-if="stage !== 'left' || practicing || replaying" class="flash" :class="[reaction, {
+      'at-play': isPlaying,
+      'with-fixture': !isPlaying,
     }]">
       <figcaption v-if="flashLine && !looking">{{ flashLine }}</figcaption>
-      <FlashVoice v-if="stage !== 'playing' && !practicing" />
+      <FlashVoice v-if="!isPlaying" />
       <div class="flash-portrait">
         <img :src="flashPortrait" alt="Flash the cheetah" width="600" height="750" />
       </div>

@@ -1,4 +1,4 @@
-import { londonDateLabel, mulberry32, randInt, seedFromString } from './daily'
+import { londonDateLabel, randInt, randomPuzzleSeed, resolvePuzzleSeed, seededRng } from './daily'
 
 export interface PubDrink {
   id: string
@@ -197,13 +197,18 @@ function stepConfig(step: number): StepConfig {
 
 export interface PubShift {
   readonly date: string
+  readonly seed: string
   next(): PubScheduledCustomer
   peek(): PubScheduledCustomer
 }
 
-/** Deterministic daily customer stream seeded by London date. Same date, same shift. */
-export function createPubShift(date: string): PubShift {
-  const rng = mulberry32(seedFromString(`pub:${date}`))
+/**
+ * Deterministic customer stream seeded by a London date (mapped to one of 365
+ * canonical daily inputs) or any explicit seed string (such as a random replay seed).
+ */
+export function createPubShift(dateOrSeed: string): PubShift {
+  const seed = resolvePuzzleSeed(dateOrSeed)
+  const rng = seededRng(`pub:${seed}`)
   let nextId = 1
   let lastArrivalMs = 0
   let prevArchetype: PubCustomerArchetype | null = null
@@ -256,7 +261,8 @@ export function createPubShift(date: string): PubShift {
   }
 
   return {
-    date,
+    date: dateOrSeed,
+    seed,
     peek() {
       if (!buffered) buffered = generateOne()
       return buffered
@@ -269,8 +275,13 @@ export function createPubShift(date: string): PubShift {
   }
 }
 
-export function buildPubSchedule(date: string, count = 60): PubScheduledCustomer[] {
-  const shift = createPubShift(date)
+/** Fresh randomly seeded customer stream for signed-in "Play again" replay shifts. */
+export function createRandomPubShift(seed: string = randomPuzzleSeed('pub')): PubShift {
+  return createPubShift(seed)
+}
+
+export function buildPubSchedule(dateOrSeed: string, count = 60): PubScheduledCustomer[] {
+  const shift = createPubShift(dateOrSeed)
   const list: PubScheduledCustomer[] = []
   for (let i = 0; i < count; i++) list.push(shift.next())
   return list
@@ -322,6 +333,7 @@ export interface PubTickResult {
 
 export class PubGame {
   readonly date: string
+  readonly seed: string
   private shift: PubShift
   status: PubGameStatus = 'ready'
   elapsedMs = 0
@@ -332,9 +344,10 @@ export class PubGame {
   customers: PubActiveCustomer[] = []
   selectedId: number | null = null
 
-  constructor(date: string) {
-    this.date = date
-    this.shift = createPubShift(date)
+  constructor(dateOrSeed: string) {
+    this.date = dateOrSeed
+    this.shift = createPubShift(dateOrSeed)
+    this.seed = this.shift.seed
   }
 
   get takingsPence(): number {
@@ -523,6 +536,11 @@ export class PubGame {
   }
 }
 
+/** Creates a fresh randomly seeded PubGame for signed-in "Play again" replay shifts. */
+export function createRandomPubGame(seed: string = randomPuzzleSeed('pub')): PubGame {
+  return new PubGame(seed)
+}
+
 export interface PubShareInput {
   date: string
   takingsPence: number
@@ -530,14 +548,17 @@ export interface PubShareInput {
   tipsPence: number
   ordersServed: number
   elapsedMs: number
+  replay?: boolean
 }
 
 export function pubShareText(result: PubShareInput): string {
-  const num = pubShiftNumber(result.date)
   const label = londonDateLabel(result.date)
+  const header = result.replay
+    ? `🍺 Pub bonus shift · ${label}`
+    : `🍺 Pub shift #${pubShiftNumber(result.date)} · ${label}`
   const rounds = result.ordersServed === 1 ? '1 round' : `${result.ordersServed} rounds`
   return [
-    `🍺 Pub shift #${num} · ${label}`,
+    header,
     `💷 ${formatPounds(result.takingsPence)} (${formatPounds(result.ordersPence)} orders + ${formatPounds(result.tipsPence)} tips)`,
     `🍻 ${rounds} served · ⏱ ${formatShiftTime(result.elapsedMs)}`,
   ].join('\n')

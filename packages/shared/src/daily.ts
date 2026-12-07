@@ -47,3 +47,67 @@ export function mulberry32(seed: number): () => number {
 export function randInt(rng: () => number, min: number, max: number): number {
   return min + Math.floor(rng() * (max - min + 1))
 }
+
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
+const DAY_MS = 86_400_000
+/** Anchor date for the 365-day daily puzzle rotation (Day 26 launch date). */
+const DAILY_PUZZLE_EPOCH_MS = Date.UTC(2026, 11, 7)
+
+/** Number of set daily puzzle inputs in the repeating year-long cycle. */
+export const DAILY_PUZZLE_COUNT = 365
+
+/** All 365 canonical daily puzzle inputs (`day-001` through `day-365`). */
+export const DAILY_PUZZLE_INPUTS: readonly string[] = Object.freeze(
+  Array.from({ length: DAILY_PUZZLE_COUNT }, (_, i) => `day-${String(i + 1).padStart(3, '0')}`),
+)
+
+/** True when `value` is a `YYYY-MM-DD` calendar date string. */
+export function isDateString(value: string): boolean {
+  return DATE_PATTERN.test(value)
+}
+
+/**
+ * Deterministic 0-based index (`0..364`) into the 365 set daily puzzles for a `YYYY-MM-DD` date.
+ * Consecutive calendar days always step by +1 mod 365, including across leap years.
+ */
+export function dailyPuzzleIndex(date: string): number {
+  if (!DATE_PATTERN.test(date)) {
+    return seedFromString(date) % DAILY_PUZZLE_COUNT
+  }
+  const [y, m, d] = date.split('-').map(Number)
+  const days = Math.round((Date.UTC(y!, m! - 1, d!) - DAILY_PUZZLE_EPOCH_MS) / DAY_MS)
+  return ((days % DAILY_PUZZLE_COUNT) + DAILY_PUZZLE_COUNT) % DAILY_PUZZLE_COUNT
+}
+
+/** Canonical daily puzzle input (`day-001`..`day-365`) for a London `YYYY-MM-DD` date. */
+export function dailyPuzzleInput(date: string): string {
+  return DAILY_PUZZLE_INPUTS[dailyPuzzleIndex(date)]!
+}
+
+/**
+ * Resolves a date or custom seed into a puzzle seed:
+ * - `YYYY-MM-DD` dates map to one of the 365 canonical daily puzzle inputs (`day-001`..`day-365`).
+ * - Any other string (such as a `day-NNN` input or a `randomPuzzleSeed()` string) is returned unchanged.
+ */
+export function resolvePuzzleSeed(dateOrSeed: string): string {
+  return DATE_PATTERN.test(dateOrSeed) ? dailyPuzzleInput(dateOrSeed) : dateOrSeed
+}
+
+/** Creates a seeded PRNG from any string seed. */
+export function seededRng(seed: string): () => number {
+  return mulberry32(seedFromString(seed))
+}
+
+/** Generates a fresh random seed string for signed-in "Play again" rounds. */
+export function randomPuzzleSeed(prefix = 'random'): string {
+  const bytes = new Uint32Array(2)
+  const webCrypto = (globalThis as { crypto?: { getRandomValues?: (arr: Uint32Array) => Uint32Array } }).crypto
+  if (typeof webCrypto?.getRandomValues === 'function') {
+    webCrypto.getRandomValues(bytes)
+  } else {
+    bytes[0] = (Date.now() ^ Math.floor(Math.random() * 0x100000000)) >>> 0
+    bytes[1] = Math.floor(Math.random() * 0x100000000) >>> 0
+  }
+  const hex = Array.from(bytes, (n) => n.toString(16).padStart(8, '0')).join('')
+  return `${prefix}-${hex}`
+}
