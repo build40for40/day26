@@ -12,7 +12,7 @@ I used to be able to do quick mental maths and was pretty decent at it. Like eve
 
 Help me keep this skill fresh.
 
-Once the app has a name it's served at `build40for40.com/<app>/`.
+Until the app has a name it's served at `build40for40.com/day26/`, and the repo is renamed after the app when it does.
 
 ## From the ideation session
 
@@ -40,3 +40,36 @@ Source: the "Day 26 - ideation" page in Superthread, under the Day 26 page.
 - **Ben:** the repo scaffolding.
 
 Requirements are in `REQUIREMENTS.md`.
+
+## Stack and layout
+
+A pnpm workspace, all TypeScript, set up as the monorepo rule in `../AGENTS.md` says (root `pnpm-workspace.yaml`, one `pnpm-lock.yaml`, pnpm pinned under `packageManager`).
+
+- `apps/web`: Vue 3 and Vite, one site with a page per game. Each game has a folder with its own `index.html` and entry (`flash/`, `pub/`, `anal-friends/`) listed in `vite.config.ts`. Builds to `apps/web/dist/day26/`. Pub and Anal Friends are placeholder pages for whoever builds them.
+- `packages/shared`: code every game imports. The daily seed (`londonDate`, `mulberry32`), the Flash rounds (`buildFlashGame`) and the score checks (`parseScore`).
+- `workers/api`: one Worker named `day26` that serves `apps/web/dist` as static assets on `build40for40.com/day26/*` and runs only `/day26/api/*`. The leaderboard is a D1 database called `day26`, with migrations in `workers/api/migrations/`.
+
+Tests sit next to their code as `*.test.ts`. Every package has `check` (type-check, then tests).
+
+## Commands
+
+- `pnpm install`, then `pnpm check` runs type-checks and tests in every package.
+- `pnpm --filter @day26/web fake`: the web app on http://localhost:5173/day26/ with an in memory leaderboard, so the page clicks through with no Worker.
+- `pnpm dev`: Vite plus `wrangler dev` together, with Vite proxying `/day26/api` to the Worker. Needs `pnpm build` first for the Worker's assets folder to exist.
+- `pnpm build`: type-check and build the web app.
+- Run wrangler as `pnpm wrangler <args>` inside `workers/api`, never `npx wrangler`.
+
+## CI and CD
+
+`.github/workflows/ci.yml` uses the shared actions in `build40for40/actions`.
+
+- Every PR and every push to `main` runs the `check` job: `pnpm check`, `pnpm build`, then a PR preview link commented on the PR. The preview is a separate Worker version, so it shares the production database.
+- A push to `main` also runs `deploy` after `check`: it applies the D1 migrations first, then deploys the Worker.
+- Secrets: none of our own. The Worker only needs the `CLOUDFLARE_API_TOKEN` org secret.
+- Changes reach `main` through PRs once CI is required on it.
+
+## Flash decisions that came out of building it
+
+- One go a day per device, remembered in localStorage. Reloading mid game counts as the go, and a wrong answer leaves no score.
+- The Worker rejects times under 0.3 seconds a round and keeps a player's first score of the day (one row per player and date).
+- Add and subtract grow 3, 4, 5, 6, 6 digits across rounds 1, 2 and 5. Multiply is 3 digits by 1 or 2 digits, and divide is a 2 digit answer times a divisor from 2 to 19.

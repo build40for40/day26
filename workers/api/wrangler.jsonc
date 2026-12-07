@@ -1,0 +1,21 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "day26",
+  "account_id": "9b4d3e616e55585a0ae844f424717b43",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "../../apps/web/dist",
+    "run_worker_first": ["/day26/api/*"]
+  },
+  "routes": [
+    { "pattern": "build40for40.com/day26", "zone_name": "build40for40.com" },
+    { "pattern": "build40for40.com/day26/*", "zone_name": "build40for40.com" }
+  ],
+  "d1_databases": [
+    { "binding": "DB", "database_name": "day26", "database_id": "d43d3e19-5e53-4fe7-99e3-2498f5690e00", "migrations_dir": "migrations" }
+  ],
+  "workers_dev": true,
+  "preview_urls": true,
+  "observability": { "enabled": true }
+}

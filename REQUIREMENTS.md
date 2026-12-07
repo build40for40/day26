@@ -20,6 +20,7 @@ Day 26, Rusty mental maths. A web app on phones, with three MVP games. Answers m
 - **Scores:** a shared daily leaderboard. The player enters a name, with no account, and their score is posted. This needs Worker code and the app's own store (never the site's `40for40` D1).
 - **Made up scores:** the hold time is measured in the browser, so the Worker rejects times under a plausible minimum. This won't stop a determined cheater, and that's accepted for a community game.
 - **Repeat players:** only a player's first game of the day counts.
+- **One go a day:** because the numbers are the same all day, replaying would let a player memorise them. Each device gets one go, and a wrong answer leaves no score.
 - **Out of scope:** accounts, built-in chat, investment or donations, translations, and the DIY "will it fit?" game (the stretch goal).
 
 ## 1. Pub game
