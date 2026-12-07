@@ -20,7 +20,7 @@
   gap: .6rem;
   margin: .7rem 0 1rem;
 }
-.mast span { color: #6d3ca1; font-size: clamp(1.6rem, 5vw, 3rem); }
+.mast h1 { display: flex; align-items: center; gap: .28em; }
 h1, h2, .game-title { font-family: ui-rounded, system-ui, sans-serif; letter-spacing: -.055em; }
 h1 { font-size: clamp(1.75rem, 6vw, 3.2rem); }
 h2 { margin: .25rem 0 1rem; font-size: clamp(1.35rem, 5vw, 2.2rem); line-height: 1.03; }
@@ -112,3 +112,6 @@ label { display: block; margin: 0 0 .28rem; font-weight: 800; }
   .workbench { grid-template-columns: 1fr; }
   .preview { min-height: 12rem; }
 }
+
+.question-maker { min-width: 0; margin: 0; padding: .65rem .75rem; border: 1px solid var(--line); border-radius: .7rem; }
+.question-maker legend { padding-inline: .25rem; font-weight: 800; }
