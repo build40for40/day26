@@ -28,6 +28,13 @@ export function createWorker(keysFor: (clientId: string) => JWTVerifyGetKey = wo
     async fetch(request, env) {
       const url = new URL(request.url)
 
+      if (url.pathname === '/day26/make' || url.pathname === '/day26/make/') {
+        // Leave out a fragment so the browser carries the original shared design across.
+        const maker = new URL(`https://build40for40.com/day39/${url.search}`)
+        maker.searchParams.set('maker', '1')
+        return Response.redirect(maker.href, 308)
+      }
+
       // Anyone can read the leaderboard.
       if (request.method === 'GET' && url.pathname === `${API}/leaderboard`) {
         const date = url.searchParams.get('date') ?? londonDate()
