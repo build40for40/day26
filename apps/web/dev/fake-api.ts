@@ -31,10 +31,10 @@ export function fakeApi(): Plugin {
           req.on('end', () => {
             const score = JSON.parse(raw || 'null') as (typeof scores)[number] | null
             if (!score?.name || !Number.isInteger(score.totalMs)) return send(400, { error: 'That score could not be read.' })
-            if (scores.some((s) => s.date === londonDate() && s.playerId === score.playerId)) {
+            if (scores.some((s) => s.date === londonDate() && s.playerId === 'user_local')) {
               return send(409, { error: 'You already have a score for today.' })
             }
-            scores.push({ ...score, date: londonDate() })
+            scores.push({ ...score, playerId: 'user_local', date: londonDate() })
             send(201, { ok: true })
           })
           return

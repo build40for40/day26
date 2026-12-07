@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { buildFlashGame, formatTime, londonDate, londonDateLabel, MAX_NAME_LENGTH, ROUNDS, SYMBOLS } from '@day26/shared'
 import { postScore } from './api'
+import { getAuth } from './auth'
 import { FlashGame } from './game'
 import Leaderboard from './Leaderboard.vue'
-import { loadAttempt, playerId, saveAttempt, saveName, savedName } from './storage'
+import { clearAttempt, loadAttempt, saveAttempt, saveName, savedName } from './storage'
 
 const home = import.meta.env.BASE_URL
 const date = londonDate()
@@ -28,9 +29,58 @@ const saving = ref(false)
 const saveError = ref('')
 const board = ref<InstanceType<typeof Leaderboard> | null>(null)
 
+// Playing needs no account. Sign-in is only asked for once there's a score to post.
+const signedIn = ref<boolean | null>(null)
+const authError = ref('')
+
+async function checkSignIn() {
+  if (stage.value !== 'done' || posted.value) return
+  authError.value = ''
+  try {
+    signedIn.value = (await getAuth()).getUser() !== null
+  } catch {
+    signedIn.value = false
+    authError.value = "Sign-in isn't loading right now. Try again."
+  }
+}
+onMounted(checkSignIn)
+
+async function signIn() {
+  authError.value = ''
+  try {
+    await (await getAuth()).signIn()
+  } catch {
+    authError.value = "Sign-in isn't loading right now. Try again."
+  }
+}
+
 let tick = 0
 const stopTick = () => window.clearInterval(tick)
 onBeforeUnmount(stopTick)
+
+const RESET_TAPS = 5
+let taps: number[] = []
+function tapCheetah() {
+  const now = Date.now()
+  taps = [...taps.filter((t) => now - t < 2000), now]
+  if (taps.length >= RESET_TAPS) {
+    taps = []
+    hardReset()
+  }
+}
+
+function hardReset() {
+  release()
+  clearAttempt(date)
+  game.value = null
+  answer.value = ''
+  message.value = ''
+  saveError.value = ''
+  totalMs.value = 0
+  holdMs.value = 0
+  posted.value = false
+  stage.value = 'intro'
+}
 
 function start() {
   saveAttempt(date, { status: 'started' })
@@ -79,6 +129,7 @@ function submit() {
     holdMs.value = g.holdMs
     saveAttempt(date, { status: 'done', totalMs: g.totalMs, holdMs: g.holdMs })
     stage.value = 'done'
+    void checkSignIn()
   }
 }
 
@@ -86,7 +137,8 @@ async function post() {
   saving.value = true
   saveError.value = ''
   try {
-    await postScore({ date, playerId: playerId(), name: name.value, totalMs: totalMs.value })
+    const token = await (await getAuth()).getAccessToken()
+    await postScore({ date, name: name.value, totalMs: totalMs.value }, token)
     saveName(name.value)
     posted.value = true
     saveAttempt(date, { status: 'done', totalMs: totalMs.value, holdMs: holdMs.value, posted: true })
@@ -102,7 +154,10 @@ async function post() {
 <template>
   <main>
     <p><a :href="home">All games</a></p>
-    <h1>Cheetah Maths</h1>
+    <header>
+      <h1>Cheetah Maths</h1>
+      <span class="cheetah" aria-hidden="true" @click="tapCheetah">🐆</span>
+    </header>
 
     <template v-if="stage === 'intro'">
       <p class="muted">Today's game, {{ dateLabel }} (London). Everyone gets the same numbers.</p>
@@ -162,13 +217,19 @@ async function post() {
         <h2>All {{ ROUNDS }} right</h2>
         <p class="total">{{ formatTime(totalMs) }}</p>
         <p v-if="holdMs" class="muted">Held {{ formatTime(holdMs) }}, answering {{ formatTime(totalMs - holdMs) }}.</p>
-        <form v-if="!posted" @submit.prevent="post">
+        <p v-if="posted" class="muted">Your score is on the board. Back tomorrow for a new game.</p>
+        <p v-else-if="signedIn === null && !authError" class="muted">One moment…</p>
+        <div v-else-if="!signedIn">
+          <p>Sign in to put your score on the leaderboard. It's saved on this phone, so it'll still be here when you're back.</p>
+          <p v-if="authError" class="error">{{ authError }}</p>
+          <button @click="signIn">Sign in to post my score</button>
+        </div>
+        <form v-else @submit.prevent="post">
           <label class="muted" for="name">Your name for the leaderboard</label>
           <input id="name" v-model="name" :maxlength="MAX_NAME_LENGTH" autocomplete="nickname" />
           <p v-if="saveError" class="error">{{ saveError }}</p>
           <button type="submit" :disabled="saving || name.trim() === ''">{{ saving ? 'Saving…' : 'Post my score' }}</button>
         </form>
-        <p v-else class="muted">Your score is on the board. Back tomorrow for a new game.</p>
       </div>
       <Leaderboard ref="board" :date="date" />
     </template>
@@ -176,6 +237,20 @@ async function post() {
 </template>
 
 <style scoped>
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.cheetah {
+  font-size: 2.25rem;
+  line-height: 1;
+  padding: 0.25rem;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
 h2 {
   font-size: 1.2rem;
   margin: 0 0 0.5rem;

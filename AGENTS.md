@@ -65,11 +65,20 @@ Tests sit next to their code as `*.test.ts`. Every package has `check` (type-che
 
 - Every PR and every push to `main` runs the `check` job: `pnpm check`, `pnpm build`, then a PR preview link commented on the PR. The preview is a separate Worker version, so it shares the production database.
 - A push to `main` also runs `deploy` after `check`: it applies the D1 migrations first, then deploys the Worker.
-- Secrets: none of our own. The Worker only needs the `CLOUDFLARE_API_TOKEN` org secret.
+- Secrets: none of our own. The Worker only needs the `CLOUDFLARE_API_TOKEN` org secret. WorkOS client ids are public and live in `packages/shared/src/workos.ts`.
 - Changes reach `main` through PRs once CI is required on it.
+
+## Sign-in
+
+Playing and reading the leaderboard need no account. Posting a score does, the same way Joyo does it.
+
+- The results screen loads `@workos-inc/authkit-js` only when there's a score to post (`apps/web/src/flash/auth.ts`). It uses the production WorkOS client on build40for40.com and staging on localhost and PR previews. `pnpm fake` has a fake sign-in.
+- The redirect address is the game's page, `<origin>/day26/flash/`. Each origin needs that address added to its WorkOS client, or WorkOS shows a "redirect URI invalid" page.
+- `POST /day26/api/scores` needs `Authorization: Bearer <access token>`. The Worker verifies it with `jose` (`workers/api/src/auth.ts`) and saves the score under the token's `sub`, never anything the page sends. Never store the email.
+- `wrangler dev` shows the Worker the production hostname, so copy `workers/api/.dev.vars.example` to `.dev.vars` for the staging client.
 
 ## Flash decisions that came out of building it
 
 - One go a day per device, remembered in localStorage. Reloading mid game counts as the go, and a wrong answer leaves no score.
-- The score is the total of time held plus time answering, with answering capped at 60 seconds a round. The Worker rejects totals under 0.8 seconds a round and keeps a player's first score of the day (one row per player and date).
+- The score is the total of time held plus time answering, with answering capped at 60 seconds a round. The Worker rejects totals under 0.8 seconds a round and keeps a signed-in player's first score of the day (one row per account and date).
 - Add and subtract grow 3, 4, 5, 6, 6 digits across rounds 1, 2 and 5. Multiply is 3 digits by 1 or 2 digits, and divide is a 2 digit answer times a divisor from 2 to 19.
