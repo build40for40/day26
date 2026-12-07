@@ -4,6 +4,7 @@ import PixelFriend from '../anal-friends/PixelFriend.vue'
 import FlashWordmark from '../flash/FlashWordmark.vue'
 import flashPortrait from '../flash/flash-portrait.webp'
 import pondFrog from './pond-frog.webp'
+import pubBackground from '../pub/art/pub-background.png'
 
 const base = import.meta.env.BASE_URL
 const today = londonDateLabel(londonDate())
@@ -46,11 +47,11 @@ const tableGuests = CAST.slice(0, 3)
         </article>
 
         <article class="game pub">
+          <img class="pub-art" :src="pubBackground" alt="" width="240" height="180" />
           <div class="copy">
-            <p class="pub-sign" aria-hidden="true">£</p>
             <h3>Pub game</h3>
             <p>Add up the drink orders before the queue fills.</p>
-            <div class="links"><a :href="`${base}pub/`" class="primary">Open Pub game <span aria-hidden="true">↗</span></a></div>
+            <div class="links"><a :href="`${base}pub/`" class="primary">Play Pub game <span aria-hidden="true">↗</span></a></div>
           </div>
         </article>
 
@@ -130,23 +131,30 @@ h1 {
 .flash img { width: 58%; height: auto; align-self: end; margin: .35rem .25rem -20%; }
 .flash .copy { background: linear-gradient(transparent, #0e1422 36%); }
 .pub {
-  --button: #f2d7a0;
-  --button-text: #32180f;
-  color: #fff0d2;
-  border: 1px solid #704232;
-  background: repeating-linear-gradient(90deg, #4a281d 0 19%, #543023 20% 39%), #4a281d;
+  --button: #ff8a4c;
+  --button-text: #17160f;
+  color: #f9ead6;
+  border: 1px solid #713e26;
+  background: #321f16;
 }
-.pub-sign {
-  width: min(58%, 8rem);
-  margin: 0 0 1rem auto;
-  padding: .45rem;
-  border: 5px double #d2ab67;
-  border-radius: 1.4rem 1.4rem .3rem .3rem;
-  background: #243c32;
-  color: #f2d7a0;
-  font: italic 700 clamp(1.6rem, 4vw, 2.75rem) Georgia, serif;
-  text-align: center;
-  transform: rotate(5deg);
+.pub-art {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 78%;
+  object-fit: cover;
+  object-position: center 36%;
+  image-rendering: pixelated;
+}
+.pub .copy {
+  padding-top: 2rem;
+  background: linear-gradient(transparent, #321f16 2.05rem);
+}
+.pub h3 {
+  font-family: system-ui, sans-serif;
+  font-weight: 750;
+  letter-spacing: -.04em;
 }
 .bill {
   --button: #ffc845;
@@ -179,7 +187,11 @@ h1 {
   .game .copy { padding-right: 35%; }
   .flash img { width: 36%; position: absolute; right: 0; bottom: 0; margin: 0; }
   .flash .copy { background: none; }
-  .pub-sign { position: absolute; top: 1.2rem; right: .75rem; width: 4rem; }
+  .pub-art { left: auto; width: 56%; height: 100%; }
+  .pub .copy {
+    padding-top: 1rem;
+    background: linear-gradient(90deg, #321f16 54%, transparent 85%);
+  }
   .friends-table { position: absolute; top: 1rem; right: .6rem; width: 32%; padding-inline: .15rem; }
 }
 </style>
