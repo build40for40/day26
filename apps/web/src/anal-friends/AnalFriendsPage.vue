@@ -66,9 +66,16 @@ function chooseTimer(seconds: number) {
 }
 const timerBlurb = computed(() => {
   const p = pointsPerBill(timer.value)
-  if (!timed.value) return `No rush. ${p} points a bill, and a clock counts up so you can see how quick you were.`
-  const mood = timer.value <= 15 ? 'Absolute chaos.' : timer.value <= 30 ? 'Fun and intense.' : 'A gentle nudge.'
+  if (!timed.value) return `No rush. ${p} points a bill, and a clock counts up so you can see how quick you were. Got the hang of it? 30s is the sweet spot.`
+  const mood = timer.value <= 15 ? 'Absolute chaos.' : timer.value === 30 ? 'The sweet spot. Fun and intense.' : 'A gentle nudge.'
   return `${mood} ${timer.value} seconds a bill, ${p} points each. Run out and it counts as wrong.`
+})
+
+/** The story, a line each, with friends' names picked out in bold. */
+const storyLines = computed(() => {
+  const names = round.value.friends.map((f) => f.name)
+  const re = new RegExp(`\\b(${names.join('|')})\\b`, 'g')
+  return round.value.story.map((line) => line.split(re).map((text) => ({ text, name: names.includes(text) })))
 })
 
 // Testing: five quick taps on the hidden spot under the total, or anywhere along the bottom of the score card, serve a new game.
@@ -239,6 +246,7 @@ const untilNext = computed(() => {
             :aria-pressed="timer === t.seconds"
             @click="chooseTimer(t.seconds)"
           >
+            <span v-if="t.seconds === 30" class="best">Best</span>
             <strong>{{ t.seconds ? `${t.seconds}s` : 'Off' }}</strong>
             <small>{{ t.points }}</small>
           </button>
@@ -274,8 +282,10 @@ const untilNext = computed(() => {
         </div>
       </div>
 
-      <div class="story card">
-        <p v-for="(s, i) in round.story" :key="i">{{ s }}</p>
+      <div class="story">
+        <p v-for="(line, i) in storyLines" :key="i">
+          <template v-for="(part, j) in line" :key="j"><strong v-if="part.name">{{ part.text }}</strong><template v-else>{{ part.text }}</template></template>
+        </p>
       </div>
 
       <template v-if="phase === 'review' && last">
@@ -472,6 +482,7 @@ p {
   margin: 4px 0;
 }
 .tonight {
+  margin-top: 18px;
   color: var(--muted);
 }
 .timers {
@@ -492,11 +503,13 @@ p {
 }
 .timer-btns {
   clear: both;
+  padding-top: 6px;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 6px;
 }
 .timer-btns button {
+  position: relative;
   display: grid;
   gap: 2px;
   justify-items: center;
@@ -512,6 +525,20 @@ p {
   font-family: 'Press Start 2P', ui-monospace, monospace;
   font-size: 11px;
   font-weight: normal;
+}
+.best {
+  position: absolute;
+  top: -9px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 1px 5px;
+  background: var(--happy);
+  color: var(--mustard-ink);
+  border: 2px solid var(--line);
+  font-family: 'Press Start 2P', ui-monospace, monospace;
+  font-size: 7px;
+  line-height: 1.4;
+  white-space: nowrap;
 }
 .timer-btns small {
   color: var(--muted);
@@ -774,10 +801,35 @@ p {
   }
 }
 .story {
+  margin: 14px 0;
+  padding: 12px 14px 12px 12px;
+  background: var(--paper);
+  color: var(--mustard-ink);
+  border: 3px solid var(--line);
+  border-left: 8px solid var(--mustard);
+  box-shadow: 4px 4px 0 var(--line);
   font-size: 22px;
+  line-height: 1.25;
+}
+/* Each rule on its own line with a marker, so the second one isn't missed. */
+.story p {
+  position: relative;
+  margin: 0 0 8px;
+  padding-left: 20px;
+}
+.story p::before {
+  content: '▸';
+  position: absolute;
+  left: 0;
+  color: #b8860b;
 }
 .story p:last-child {
   margin: 0;
+}
+.story strong {
+  font-weight: normal;
+  color: #000;
+  background: linear-gradient(transparent 60%, rgba(255, 200, 69, 0.6) 60%);
 }
 
 /* The question stays at the bottom of the screen while you read the receipt. */
