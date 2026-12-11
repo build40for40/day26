@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import {
   billsRight,
   formatMoney,
@@ -20,6 +20,7 @@ import {
   type DailyGame,
 } from '@day26/shared'
 import AnalFriendsLeaderboard from './AnalFriendsLeaderboard.vue'
+import BillKeypad from './BillKeypad.vue'
 import BillReceipt from './BillReceipt.vue'
 import PixelFriend from './PixelFriend.vue'
 import PixelIcon from './PixelIcon.vue'
@@ -252,7 +253,6 @@ watch(
 
 const draft = ref('')
 const error = ref('')
-const input = ref<HTMLInputElement | null>(null)
 
 function startRound() {
   activeState.value.reviewing = false
@@ -262,7 +262,6 @@ function startRound() {
   error.value = ''
   saveActive()
   window.scrollTo({ top: 0 })
-  nextTick(() => input.value?.focus())
 }
 
 function finish(answer: number | null) {
@@ -276,14 +275,13 @@ function finish(answer: number | null) {
     stats.value = recordResult(date, score.value === ROUNDS_PER_GAME)
   }
   saveActive()
-  input.value?.blur()
   window.scrollTo({ top: 0 })
 }
 
 function submit() {
   const a = parseMoney(draft.value)
   if (a === null) {
-    error.value = 'Type an amount, like 12.50'
+    error.value = 'Tap in an amount, like 12.50'
     return
   }
   finish(a)
@@ -503,14 +501,8 @@ const untilNext = computed(() => {
       <BillReceipt :round="round" :date="isReplay ? today : date" :index="index" @secret="secretTap" />
 
       <form v-if="phase === 'play'" class="ask" @submit.prevent="submit">
-        <label for="answer">{{ round.question }}</label>
-        <div class="ask-row">
-          <div class="field">
-            <span class="cur">£</span>
-            <input id="answer" ref="input" v-model="draft" inputmode="decimal" autocomplete="off" placeholder="0.00" enterkeyhint="go" />
-          </div>
-          <button class="settle" type="submit">Settle</button>
-        </div>
+        <p class="q">{{ round.question }}</p>
+        <BillKeypad v-model="draft" @settle="submit" />
         <p v-if="error" class="err" role="alert">{{ error }}</p>
       </form>
     </section>
@@ -1107,58 +1099,16 @@ a.go {
 .ask {
   position: sticky;
   bottom: 0;
+  z-index: 2;
   margin: 0 -16px;
-  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  padding: 8px 16px calc(12px + env(safe-area-inset-bottom));
   background: var(--red);
   border-top: 3px solid var(--line);
 }
-.ask label {
-  display: block;
-  font-size: 23px;
+.ask .q {
+  font-size: 21px;
   color: #fff;
   margin-bottom: 6px;
-}
-.ask-row {
-  display: flex;
-  gap: 8px;
-}
-.field {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  background: var(--paper);
-  border: 3px solid var(--line);
-}
-.field:focus-within {
-  outline: 3px solid var(--mustard);
-}
-.cur {
-  font-family: 'IBM Plex Mono', ui-monospace, monospace;
-  font-size: 22px;
-  padding-left: 10px;
-  color: #222;
-}
-.field input {
-  flex: 1;
-  width: 100%;
-  border: 0;
-  background: transparent;
-  font-family: 'IBM Plex Mono', ui-monospace, monospace;
-  font-size: 24px;
-  padding: 8px;
-  min-height: 52px;
-  color: #1e1e22;
-  outline: none;
-}
-.settle {
-  flex: none;
-  min-width: 96px;
-  border: 3px solid var(--line);
-  background: var(--mustard);
-  color: var(--mustard-ink);
-  font-size: 12px;
-  box-shadow: 3px 3px 0 var(--line);
-  cursor: pointer;
 }
 .err {
   color: var(--alarm);
